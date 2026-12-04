@@ -5,7 +5,7 @@ pytest==9.2.0
 pytest-bdd==9.0.1
 requests==2.34.2
 python-dotenv==1.2.4
-PyYAML==6.0.3
+PyYAML==6.0.4
 
 # OpenTelemetry SDK for sending test telemetry
 opentelemetry-api==1.45.2
