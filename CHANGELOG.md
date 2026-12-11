@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1](https://github.com/paruff/uFawkesObs/compare/v1.1.0...v1.1.1) (2026-12-11)
+
+
+### Fixed
+
+* **ci:** check Python format with ruff in the pre-merge lint ([#785](https://github.com/paruff/uFawkesObs/issues/785)) ([bbeeb37](https://github.com/paruff/uFawkesObs/commit/bbeeb37b77f9243d0adba888a7d5b4b55ac745d3))
+
+
+### Chores
+
+* **ci:** bump uFawkesPipe hooks to v3.1.0 ([#763](https://github.com/paruff/uFawkesObs/issues/763)) ([2c7ff3c](https://github.com/paruff/uFawkesObs/commit/2c7ff3c7fa1f09b451f257e99aee67a13d783e4d))
+* **ci:** bump uFawkesPipe reusables to v3.1.0 ([#761](https://github.com/paruff/uFawkesObs/issues/761)) ([ac55bc8](https://github.com/paruff/uFawkesObs/commit/ac55bc8a4e22e2bb0b402e4a051cd2a63699e8d9))
+
 ## [1.1.0](https://github.com/paruff/uFawkesObs/compare/v1.0.1...v1.1.0) (2026-11-22)
 
 
