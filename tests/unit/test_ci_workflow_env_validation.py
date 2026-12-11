@@ -83,6 +83,20 @@ def test_acceptance_full_workflow_sets_short_dora_compute_interval(
     )
 
 
+def test_lint_uses_the_formatter_this_repo_uses(project_root: Path) -> None:
+    """The shared lint reusable defaults to black; this repo formats with ruff.
+
+    Passing no formatter made every Python-touching PR fail on files that are
+    already ruff-formatted (queue_sqlite.py and the acceptance steps).
+    """
+    workflow = yaml.safe_load(
+        (project_root / ".github" / "workflows" / "ci-pipeline.yml").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert workflow["jobs"]["lint"]["with"]["formatter"] == "ruff"
+
+
 def test_make_up_starts_demo_app_profile(project_root: Path) -> None:
     """README Quick Start must reach a real signal path without a hidden extra step.
 
