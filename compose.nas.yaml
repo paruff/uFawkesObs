@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Entry point for the home-lab NAS, deployed by Arcane (eshelfstack docs/changes/0006-ufawkesobs-arcane).
+# Arcane syncs this repo and runs THIS file, with COMPOSE_PROFILES=core,dora in the project's .env.
+# compose.yaml stays the portable base (CI, laptops); the NAS-only differences live in
+# deploy/nas/overrides.yaml: services run as the NAS user, and state lives outside the checkout.
+name: ufawkesobs
+
+include:
+  - path:
+      - compose.yaml
+      - deploy/nas/overrides.yaml
