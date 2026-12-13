@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# NAS-only overrides for compose.yaml. Compose merges `volumes` by container path, so each
+# entry below replaces the base file's ./data/... bind mount for that path.
+#
+# Paths in this file are resolved relative to THIS file (deploy/nas/), so config mounts are not
+# repeated here. State is absolute: it lives outside the Git checkout so a sync can never
+# touch it. Create the folders first, owned by the NAS user (see the change doc's cut-over).
+x-nas-user: &nas-user
+  user: "1026:100" # philaruff:users; the data is owned by this user
+
+services:
+  prometheus:
+    <<: *nas-user
+    volumes:
+      - /volume1/docker/ufawkesobs/data/prometheus:/prometheus
+  grafana:
+    <<: *nas-user
+    volumes:
+      - /volume1/docker/ufawkesobs/data/grafana:/var/lib/grafana
+  loki:
+    <<: *nas-user
+    volumes:
+      - /volume1/docker/ufawkesobs/data/loki:/loki
+  tempo:
+    <<: *nas-user
+    volumes:
+      - /volume1/docker/ufawkesobs/data/tempo:/var/tempo
+  alloy:
+    <<: *nas-user
+    volumes:
+      - /volume1/docker/ufawkesobs/data/alloy:/var/lib/alloy
+  alertmanager:
+    <<: *nas-user
+    volumes:
+      - /volume1/docker/ufawkesobs/data/alertmanager:/alertmanager
+  dora-api:
+    <<: *nas-user
+    volumes:
+      - /volume1/docker/ufawkesobs/data/dora:/data/dora
+  otel-collector:
+    <<: *nas-user
