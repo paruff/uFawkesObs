@@ -35,7 +35,7 @@ jobs:
   lint:
     name: Static Analysis
     needs: [preflight]
-    uses: paruff/ufawkespipe/.github/workflows/reusable-lint.yml@82f71c11a71824aa39304ccdb5ef022815449649 # v3.1.0
+    uses: paruff/ufawkespipe/.github/workflows/reusable-lint.yml@f557c85e0c78afd7b26aa2975a5ffded49284136 # 2026-12-11, fix for uFawkesPipe#347; move to v3.1.2 when tagged
     with:
       formatter: ruff
 
