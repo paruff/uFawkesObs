@@ -92,8 +92,6 @@ def index():
 def generate():
     """Generate telemetry: trace, logs, and metrics."""
     with tracer.start_as_current_span("generate_telemetry") as span:
-        _start_time = time.time()
-
         # Add span attributes
         operation_id = random.randint(1000, 9999)
         span.set_attribute("operation.id", operation_id)
@@ -147,7 +145,6 @@ def generate_error():
 def slow_request():
     """Generate a slow request for latency testing."""
     with tracer.start_as_current_span("slow_request") as span:
-        _start_time = time.time()
         duration = random.uniform(1.0, 3.0)
 
         span.set_attribute("duration", duration)
