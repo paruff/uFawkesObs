@@ -157,6 +157,7 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
         run: |
           set -euo pipefail
           missing=0
@@ -170,6 +171,10 @@ jobs:
           fi
           if [ -z "${DEPLOY_KEY}" ]; then
             echo "::error::Missing required secret: DEPLOY_KEY"
+            missing=1
+          fi
+          if [ -z "${DEPLOY_HOST_KEY}" ]; then
+            echo "::error::Missing required secret: DEPLOY_HOST_KEY — the ssh-keyscan TOFU fallback was removed as a MITM risk; pin the host key (docs/gitops-reconciliation.md)"
             missing=1
           fi
           if [ "$missing" -ne 0 ]; then
@@ -191,8 +196,8 @@ jobs:
           if [ -n "${DEPLOY_HOST_KEY}" ]; then
             printf '%s\n' "${DEPLOY_HOST_KEY}" >> ~/.ssh/known_hosts
           else
-            echo "::warning::DEPLOY_HOST_KEY not set; using ssh-keyscan TOFU fallback for ${DEPLOY_HOST}"
-            ssh-keyscan -T 10 -H "${DEPLOY_HOST}" >> ~/.ssh/known_hosts
+            echo "::error::DEPLOY_HOST_KEY is not set; refusing to trust an unverified host key (the ssh-keyscan TOFU fallback was removed as a MITM risk)"
+            exit 1
           fi
 
       - name: Reload services on target host
@@ -342,6 +347,7 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
         run: |
           set -euo pipefail
           missing=0
@@ -355,6 +361,10 @@ jobs:
           fi
           if [ -z "${DEPLOY_KEY}" ]; then
             echo "::error::Missing required secret: DEPLOY_KEY"
+            missing=1
+          fi
+          if [ -z "${DEPLOY_HOST_KEY}" ]; then
+            echo "::error::Missing required secret: DEPLOY_HOST_KEY — the ssh-keyscan TOFU fallback was removed as a MITM risk; pin the host key (docs/gitops-reconciliation.md)"
             missing=1
           fi
           if [ "$missing" -ne 0 ]; then
@@ -389,8 +399,8 @@ jobs:
           if [ -n "${DEPLOY_HOST_KEY}" ]; then
             printf '%s\n' "${DEPLOY_HOST_KEY}" >> ~/.ssh/known_hosts
           else
-            echo "::warning::DEPLOY_HOST_KEY not set; using ssh-keyscan TOFU fallback for ${DEPLOY_HOST}"
-            ssh-keyscan -T 10 -H "${DEPLOY_HOST}" >> ~/.ssh/known_hosts
+            echo "::error::DEPLOY_HOST_KEY is not set; refusing to trust an unverified host key (the ssh-keyscan TOFU fallback was removed as a MITM risk)"
+            exit 1
           fi
 
       - name: Run make up on target host
@@ -544,12 +554,14 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
         run: |
           set -euo pipefail
           missing=0
           if [ -z "${DEPLOY_HOST}" ]; then echo "::error::Missing DEPLOY_HOST"; missing=1; fi
           if [ -z "${DEPLOY_USER}" ]; then echo "::error::Missing DEPLOY_USER"; missing=1; fi
           if [ -z "${DEPLOY_KEY}" ]; then echo "::error::Missing DEPLOY_KEY"; missing=1; fi
+          if [ -z "${DEPLOY_HOST_KEY}" ]; then echo "::error::Missing DEPLOY_HOST_KEY (ssh-keyscan TOFU removed as a MITM risk; pin the host key, docs/gitops-reconciliation.md)"; missing=1; fi
           if [ "$missing" -ne 0 ]; then exit 1; fi
 
       - name: Start SSH agent
@@ -567,7 +579,8 @@ jobs:
           if [ -n "${DEPLOY_HOST_KEY}" ]; then
             printf '%s\n' "${DEPLOY_HOST_KEY}" >> ~/.ssh/known_hosts
           else
-            ssh-keyscan -T 10 -H "${DEPLOY_HOST}" >> ~/.ssh/known_hosts
+            echo "::error::DEPLOY_HOST_KEY is not set; refusing to trust an unverified host key (the ssh-keyscan TOFU fallback was removed as a MITM risk)"
+            exit 1
           fi
 
       - name: Verify services healthy on target host
@@ -655,12 +668,14 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
         run: |
           set -euo pipefail
           missing=0
           if [ -z "${DEPLOY_HOST}" ]; then echo "::error::Missing DEPLOY_HOST"; missing=1; fi
           if [ -z "${DEPLOY_USER}" ]; then echo "::error::Missing DEPLOY_USER"; missing=1; fi
           if [ -z "${DEPLOY_KEY}" ]; then echo "::error::Missing DEPLOY_KEY"; missing=1; fi
+          if [ -z "${DEPLOY_HOST_KEY}" ]; then echo "::error::Missing DEPLOY_HOST_KEY (ssh-keyscan TOFU removed as a MITM risk; pin the host key, docs/gitops-reconciliation.md)"; missing=1; fi
           if [ "$missing" -ne 0 ]; then exit 1; fi
 
       - name: Start SSH agent
@@ -678,8 +693,8 @@ jobs:
           if [ -n "${DEPLOY_HOST_KEY}" ]; then
             printf '%s\n' "${DEPLOY_HOST_KEY}" >> ~/.ssh/known_hosts
           else
-            echo "::warning::DEPLOY_HOST_KEY not set; using ssh-keyscan TOFU fallback for ${DEPLOY_HOST}"
-            ssh-keyscan -T 10 -H "${DEPLOY_HOST}" >> ~/.ssh/known_hosts
+            echo "::error::DEPLOY_HOST_KEY is not set; refusing to trust an unverified host key (the ssh-keyscan TOFU fallback was removed as a MITM risk)"
+            exit 1
           fi
 
       - name: Roll back to deploy-latest-good on target host

@@ -63,7 +63,9 @@ If any required secret is missing, the workflow exits with an explicit error.
 - `DEPLOY_HOST_KEY`: full host key line for `known_hosts` (for example:
   `deploy.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFullKeyMaterialHere`)
   The full key text is required (do not truncate).
-  If unset, the workflow falls back to `ssh-keyscan` (TOFU behavior).
+  **Required, not optional**: if unset, every deploy/rollback job fails before
+  SSH. The old `ssh-keyscan` TOFU fallback accepted whatever key answered, so
+  an on-path attacker on the first run received `DEPLOY_KEY`.
 
 ## Commit Audit Summary
 
