@@ -172,7 +172,9 @@ One Collector instance runs, accepting standard OTLP on these ports
 
 Send traces, metrics, and logs to this collector — there is no
 schema-level difference between receivers, only downstream routing
-differs (see below).
+differs (see below). Those are the receiver's container ports; compose
+publishes them on `127.0.0.1` only. Set `OTLP_BIND_ADDRESS=0.0.0.0` when a
+sender on another host must reach them.
 
 ### No enforced resource-attribute schema
 

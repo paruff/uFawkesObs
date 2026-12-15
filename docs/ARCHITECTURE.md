@@ -149,8 +149,8 @@ container); see `docs/alertmanager-operations.md` → "Discord Notifications".
 | **Grafana**             | 3000  | Visualization UI            | http://localhost:3000         | all interfaces |
 | **Loki**                | 3100  | Log aggregation HTTP API    | http://localhost:3100         | localhost only |
 | **Tempo**               | 3200  | Tempo HTTP API              | http://localhost:3200         | localhost only |
-| **OpenTelemetry**       | 4317  | OTLP gRPC receiver          | localhost:4317                | all interfaces |
-| **OpenTelemetry**       | 4318  | OTLP HTTP receiver          | localhost:4318                | all interfaces |
+| **OpenTelemetry**       | 4317  | OTLP gRPC receiver          | localhost:4317                | localhost only (`OTLP_BIND_ADDRESS`) |
+| **OpenTelemetry**       | 4318  | OTLP HTTP receiver          | localhost:4318                | localhost only (`OTLP_BIND_ADDRESS`) |
 | **OpenTelemetry**       | 8888  | Collector telemetry metrics | http://localhost:8888/metrics | localhost only |
 | **OpenTelemetry**       | 8889  | App metrics (Prometheus)    | http://localhost:8889/metrics | localhost only |
 | **Prometheus**          | 9090  | Metrics storage & query UI  | http://localhost:9090         | localhost only |
@@ -165,9 +165,11 @@ container); see `docs/alertmanager-operations.md` → "Discord Notifications".
 | **Telemetry Generator** | 5001  | Demo app (`apps` profile)   | http://localhost:5001         | all interfaces |
 | **DORA API**            | 8088  | DORA ingestion (`dora` profile) | http://localhost:8088     | localhost only |
 
-Only Grafana (3000) and the OTLP ingest endpoints (4317/4318 — other uFawkes
-planes ship telemetry here) are published on all interfaces by design. Every
-internal/scrape-only port was restricted to localhost per
+Only Grafana (3000) is published on all interfaces by design. The OTLP
+receivers (4317/4318) accept unauthenticated telemetry, so they bind
+`127.0.0.1`; set `OTLP_BIND_ADDRESS=0.0.0.0` when another uFawkes plane on
+another host ships telemetry here. Every internal/scrape-only port was
+restricted to localhost per
 [#335](https://github.com/paruff/uFawkesObs/issues/335); on a shared or
 cloud host, put a reverse proxy with auth in front of Grafana rather than
 relying on port binding alone.

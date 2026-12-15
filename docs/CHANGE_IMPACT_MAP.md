@@ -66,7 +66,7 @@
 
 | If you change...                         | Impact on other planes                                                             |
 | ---------------------------------------- | ---------------------------------------------------------------------------------- |
-| OTEL Collector receiver port (4317/4318) | **uFawkesPipe**: Woodpecker pipeline telemetry and `notify-obs` deployment events are sent here; update its OTEL exporter config |
+| OTEL Collector receiver port (4317/4318) | **uFawkesPipe**: Woodpecker pipeline telemetry and `notify-obs` deployment events are sent here; update its OTEL exporter config. This host publishes them on `127.0.0.1`; set `OTLP_BIND_ADDRESS=0.0.0.0` when uFawkesPipe runs on another host |
 | Loki port (3100)                         | Any external log shippers or apps pushing logs via OTLP/HTTP must be updated       |
 | Prometheus remote-write endpoint         | **fawkes**: Full IDP deployment may scrape this Prometheus                         |
 | Grafana admin credentials format         | **uFawkesDevX**: Developer tooling that embeds Grafana panels                       |

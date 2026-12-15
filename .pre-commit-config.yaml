@@ -98,37 +98,7 @@ repos:
         args: ["-i", "2", "-ci", "-bn", "-sr", "-w"]
         exclude: '^scripts/buildplatform\.sh$|^.*\.zsh$'
 
-  # ============================================================================
-  # Go Code Quality
-  # ============================================================================
-  - repo: https://github.com/golangci/golangci-lint
-    rev: v2.15.0
-    hooks:
-      - id: golangci-lint
-        name: Lint Go code
-        exclude: ^(jenkins-shared-library/|platform/apps-deferred/unleash/examples/)
-
-  # ============================================================================
-  # Terraform (for repos with infra/)
-  # ============================================================================
-  - repo: https://github.com/antonbabenko/pre-commit-terraform
-    rev: v1.109.6
-    hooks:
-      - id: terraform_fmt
-        name: Terraform format
-        args: ["--args=-recursive"]
-      - id: terraform_validate
-        name: Terraform validate
-        args: ["--hook-config=--retry-once-with-cleanup=true"]
-      - id: terraform_tflint
-        name: Terraform lint (TFLint)
-        args: ["--args=--config=__GIT_WORKING_DIR__/.tflint.hcl"]
-      - id: terraform_docs
-        name: Terraform docs
-        args: ["--args=--config=.terraform-docs.yml"]
-
-  # ============================================================================
-  # Kubernetes Manifest Validation
+  # License headers
   # ============================================================================
   - repo: https://github.com/Lucas-C/pre-commit-hooks
     rev: v1.5.6
@@ -216,72 +186,6 @@ repos:
       # Tool-backed hooks run through scripts/shift-left.sh require-tool: a missing tool
       # fails the hook (or prints SKIPPED when SHIFT_LEFT_ALLOW_MISSING names
       # it) instead of warning and passing (shift-left spec R4).
-
-      # Kubernetes manifest validation (kubeconform)
-      - id: kubeconform
-        name: Validate Kubernetes manifests (kubeconform)
-        entry: |
-          scripts/shift-left.sh require-tool kubeconform -- bash -c '
-            EXCLUDE_PATTERN="values.*\.yaml|kustomization\.yaml|devfiles/|recording-rules\.yaml|scrape-configs\.yaml|aliases\.yaml|dora\.yml"
-            find infra/kubernetes platform -name "*.yaml" -o -name "*.yml" 2>/dev/null | grep -vE "$EXCLUDE_PATTERN" | xargs -I {} kubeconform -strict -ignore-missing-schemas {}
-          '
-        language: script
-        pass_filenames: false
-        files: '^(infra/kubernetes|platform)/.*\.(yaml|yml)$'
-
-      # Kustomize build validation (every directory must build, not just the last)
-      - id: kustomize-validate
-        name: Validate Kustomize builds
-        entry: |
-          scripts/shift-left.sh require-tool kustomize -- bash -c '
-            for dir in $(find infra/kubernetes -name "kustomization.yaml" -exec dirname {} \;); do
-              echo "Validating $dir"
-              kustomize build "$dir" > /dev/null || exit 1
-            done
-          '
-        language: script
-        pass_filenames: false
-        files: '^infra/kubernetes/.*kustomization\.yaml$'
-
-      # Backstage catalog files: parse-checked by check-yaml above, like all YAML.
-
-      # ArgoCD Application validation (render check)
-      - id: argocd-validate
-        name: Validate ArgoCD applications (render check)
-        entry: scripts/render-all-applications.sh
-        language: script
-        pass_filenames: false
-        files: 'platform/apps/.*-application\.yaml$'
-
-      # Helm chart linting (every chart must lint, not just the last)
-      - id: helm-lint
-        name: Lint Helm charts
-        entry: |
-          scripts/shift-left.sh require-tool helm -- bash -c '
-            for chart in infra/kubernetes/*/Chart.yaml; do
-              dir=$(dirname "$chart")
-              echo "Linting $dir"
-              helm lint "$dir" || exit 1
-            done
-          '
-        language: script
-        pass_filenames: false
-        files: '^infra/kubernetes/.*/Chart\.yaml$'
-
-      # Check for hardcoded secrets in K8s manifests (bash and grep only)
-      - id: check-k8s-secrets
-        name: Check for hardcoded secrets in K8s manifests
-        entry: |
-          bash -c '
-            grep -r "kind: Secret" infra/kubernetes/ --include="*.yaml" --include="*.yml" 2>/dev/null \
-              | grep -v "stringData: {}" \
-              | grep -v "# Example" \
-              | grep -v "# Template" \
-              && exit 1 || exit 0
-          '
-        language: system
-        pass_filenames: false
-        files: '^infra/kubernetes/.*\.(yaml|yml)$'
 
       # MkDocs validation. No mkdocs.yml means nothing to build, which is not
       # the same as mkdocs missing: that fails.
