@@ -58,6 +58,7 @@ jobs:
           set -euo pipefail
           : "${DEPLOY_HOST:?Missing DEPLOY_HOST}" "${DEPLOY_USER:?Missing DEPLOY_USER}"
           : "${DEPLOY_PATH:?Set repository variable DEPLOY_PATH}"
+          : "${DEPLOY_HOST_KEY:?Missing DEPLOY_HOST_KEY — the ssh-keyscan TOFU fallback was removed as a MITM risk; pin the host key (docs/gitops-reconciliation.md)}"
           case "${DEPLOY_PATH}" in
             /*) ;;
             *) echo "::error::DEPLOY_PATH must be absolute"; exit 1 ;;
@@ -66,11 +67,7 @@ jobs:
             *"'"*|*..*|*[!A-Za-z0-9_./-]*) echo "::error::Unsafe DEPLOY_PATH"; exit 1 ;;
           esac
           mkdir -p ~/.ssh
-          if [ -n "${DEPLOY_HOST_KEY}" ]; then
-            printf '%s\n' "${DEPLOY_HOST_KEY}" >> ~/.ssh/known_hosts
-          else
-            ssh-keyscan -T 10 -H "${DEPLOY_HOST}" >> ~/.ssh/known_hosts
-          fi
+          printf '%s\n' "${DEPLOY_HOST_KEY}" >> ~/.ssh/known_hosts
           ssh -o StrictHostKeyChecking=yes "${DEPLOY_USER}@${DEPLOY_HOST}" \
             "REPO_DIR='${DEPLOY_PATH}' bash -s" < scripts/rollback-latest-good.sh
 

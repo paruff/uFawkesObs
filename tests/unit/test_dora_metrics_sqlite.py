@@ -216,42 +216,13 @@ class TestReworkRate:
         assert result == [{"team_id": "a", "rework_pct": 0.0}]
 
 
-class TestWriteSnapshot:
-    async def test_round_trips_record_fields(self):
-        db = await _db()
-        window_end = datetime.now(UTC).replace(tzinfo=None)
-        window_start = window_end - timedelta(days=30)
-        record = {
-            "team_id": "a",
-            "deployment_frequency": 3.5,
-            "lead_time_p50_hours": 12.0,
-            "change_failure_rate": 0.1,
-            "fdrt_p50_hours": 2.0,
-            "rework_rate_pct": 0.05,
-            "proxy_metrics": False,
-            "dora_tier_deployment_frequency": "elite",
-        }
-
-        await db.write_snapshot(record, window_start, window_end)
-
-        cursor = await db.conn.execute(
-            "SELECT team_id, deployment_frequency, lead_time_hours, "
-            "change_failure_rate, fdrt_hours, rework_rate_pct, proxy_metrics, "
-            "dora_tier FROM dora_snapshots"
-        )
-        row = await cursor.fetchone()
-        assert row == ("a", 3.5, 12.0, 0.1, 2.0, 0.05, 0, "elite")
-
-
 async def test_querying_before_connect_says_so():
     """A MetricsDB used outside `async with` fails with a message that names the fix,
     not 'NoneType has no attribute execute' (found by mypy over dora/)."""
     db = MetricsDB(dsn="sqlite://:memory:")
-    now = datetime.now(UTC).replace(tzinfo=None)
     for call in (
         db.deployment_frequency(30, None),
         db.rework_rate(30, None),
-        db.write_snapshot({}, now, now),
     ):
         with pytest.raises(RuntimeError, match="not connected"):
             await call

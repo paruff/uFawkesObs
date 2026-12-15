@@ -92,12 +92,14 @@ async def test_dequeue_next_claims_oldest_pending_and_marks_processing():
     assert await queue.get_queue_depth() == 0
 
 
-async def test_mark_done_sets_status_and_processed_at():
+async def test_record_processed_event_sets_status_and_processed_at():
     await _conn()
     event_id = await queue.enqueue_event({"event_type": "deployment", "repo": "a"})
     await queue.dequeue_next()
 
-    await queue.mark_done(event_id)
+    await queue.record_processed_event(
+        event_id, "deployment", "a", "success", {"repo": "a"}
+    )
 
     async with queue._connect() as conn:
         row = await (
@@ -108,6 +110,31 @@ async def test_mark_done_sets_status_and_processed_at():
         ).fetchone()
     assert row[0] == "done"
     assert row[1] is not None
+
+
+async def test_record_processed_event_is_idempotent_per_queue_row():
+    """A replay of the same queue row must not add a second raw_events row.
+
+    get_pool() resets rows left 'processing' by a dead worker back to
+    'pending', so a crash between writing raw_events and marking the row done
+    used to double-count the deployment (AF-03). The INSERT skips an
+    event_queue_id that is already recorded.
+    """
+    await _conn()
+    event_id = await queue.enqueue_event({"event_type": "deployment", "repo": "a"})
+    payload = {"repo": "a", "commit_sha": "abc123"}
+
+    await queue.record_processed_event(event_id, "deployment", "a", "success", payload)
+    await queue.record_processed_event(event_id, "deployment", "a", "success", payload)
+
+    async with queue._connect() as conn:
+        row = await (
+            await conn.execute(
+                "SELECT COUNT(*) FROM raw_events WHERE event_queue_id = ?",
+                (event_id,),
+            )
+        ).fetchone()
+    assert row[0] == 1
 
 
 async def test_mark_failed_requeues_until_max_attempts_then_errors():
@@ -133,18 +160,18 @@ async def test_mark_failed_requeues_until_max_attempts_then_errors():
     assert row == ("error", 2)
 
 
-async def test_write_raw_event_round_trips_metadata_json():
+async def test_record_processed_event_round_trips_metadata_json():
     await _conn()
     event_id = await queue.enqueue_event({"event_type": "deployment", "repo": "a"})
     metadata = {"deployed_at": "2026-01-01T00:00:00Z", "commit_sha": "abc123"}
 
-    await queue.write_raw_event(
-        event_queue_id=event_id,
-        event_type="deployment",
-        source="a",
-        outcome="success",
-        payload=metadata,
-        duration_seconds=42,
+    await queue.record_processed_event(
+        event_id,
+        "deployment",
+        "a",
+        "success",
+        metadata,
+        42,
     )
 
     async with queue._connect() as conn:

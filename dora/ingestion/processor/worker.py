@@ -1,7 +1,10 @@
 """Background worker that consumes events from the event_queue.
 
-Dequeues pending events using the SKIP LOCKED pattern, processes them,
-and writes results to the raw_events hypertable.
+SQLite is the only backend and the worker runs in-process inside dora-api
+(main.py's lifespan), so there is exactly one reader and no row locking.
+Each event is written to raw_events and marked done in one transaction
+(record_processed_event), so a crash between the two can never replay an
+event into a duplicate raw_events row.
 
 Can be run as a standalone process or as a background task.
 """
@@ -15,9 +18,8 @@ from ingestion.api.queue import (
     close_pool,
     dequeue_next,
     get_pool,
-    mark_done,
     mark_failed,
-    write_raw_event,
+    record_processed_event,
 )
 
 logger = logging.getLogger(__name__)
@@ -78,7 +80,7 @@ async def process_event(event: dict) -> bool:
         outcome = _extract_outcome(payload)
         duration = _extract_duration(payload)
 
-        await write_raw_event(
+        await record_processed_event(
             event_queue_id=event["id"],
             event_type=event["event_type"],
             source=event["source"],
@@ -87,7 +89,6 @@ async def process_event(event: dict) -> bool:
             duration_seconds=duration,
         )
 
-        await mark_done(event["id"])
         logger.info("Processed event %d (%s)", event["id"], event["event_type"])
         return True
 

@@ -61,8 +61,9 @@ class TestProcessEvent:
     async def test_deployment_success(self, deployment_event):
         """AC: Successful deployment → written to raw_events, marked done."""
         with (
-            patch("dora.ingestion.processor.worker.write_raw_event") as mock_write,
-            patch("dora.ingestion.processor.worker.mark_done") as mock_done,
+            patch(
+                "dora.ingestion.processor.worker.record_processed_event"
+            ) as mock_write,
             patch("dora.ingestion.processor.worker.mark_failed") as mock_fail,
         ):
             result = await process_event(deployment_event)
@@ -75,7 +76,6 @@ class TestProcessEvent:
                 payload=deployment_event["payload"],
                 duration_seconds=None,
             )
-            mock_done.assert_awaited_once_with(1)
             mock_fail.assert_not_called()
 
     @pytest.mark.asyncio
@@ -94,8 +94,9 @@ class TestProcessEvent:
             "attempts": 0,
         }
         with (
-            patch("dora.ingestion.processor.worker.write_raw_event") as mock_write,
-            patch("dora.ingestion.processor.worker.mark_done") as mock_done,
+            patch(
+                "dora.ingestion.processor.worker.record_processed_event"
+            ) as mock_write,
             patch("dora.ingestion.processor.worker.mark_failed"),
         ):
             result = await process_event(event)
@@ -108,7 +109,6 @@ class TestProcessEvent:
                 payload=event["payload"],
                 duration_seconds=None,
             )
-            mock_done.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_outcome_mapping_deployment_rollback(self):
@@ -126,8 +126,9 @@ class TestProcessEvent:
             "attempts": 0,
         }
         with (
-            patch("dora.ingestion.processor.worker.write_raw_event") as mock_write,
-            patch("dora.ingestion.processor.worker.mark_done"),
+            patch(
+                "dora.ingestion.processor.worker.record_processed_event"
+            ) as mock_write,
             patch("dora.ingestion.processor.worker.mark_failed"),
         ):
             result = await process_event(event)
@@ -143,7 +144,7 @@ class TestProcessEvent:
 
     @pytest.mark.asyncio
     async def test_duration_extracted(self):
-        """deploy_duration_seconds from payload passed to write_raw_event."""
+        """deploy_duration_seconds from payload passed to record_processed_event."""
         event = {
             "id": 5,
             "payload": {
@@ -158,8 +159,9 @@ class TestProcessEvent:
             "attempts": 0,
         }
         with (
-            patch("dora.ingestion.processor.worker.write_raw_event") as mock_write,
-            patch("dora.ingestion.processor.worker.mark_done"),
+            patch(
+                "dora.ingestion.processor.worker.record_processed_event"
+            ) as mock_write,
             patch("dora.ingestion.processor.worker.mark_failed"),
         ):
             await process_event(event)
@@ -177,16 +179,14 @@ class TestProcessEvent:
         """AC: When event processing raises, mark_failed is called."""
         with (
             patch(
-                "dora.ingestion.processor.worker.write_raw_event",
+                "dora.ingestion.processor.worker.record_processed_event",
                 side_effect=ValueError("DB error"),
             ),
-            patch("dora.ingestion.processor.worker.mark_done") as mock_done,
             patch("dora.ingestion.processor.worker.mark_failed") as mock_fail,
         ):
             result = await process_event(deployment_event)
             assert result is False
             mock_fail.assert_awaited_once_with(1, max_attempts=MAX_ATTEMPTS)
-            mock_done.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_incident_opened_maps_to_unknown(self):
@@ -204,8 +204,9 @@ class TestProcessEvent:
             "attempts": 0,
         }
         with (
-            patch("dora.ingestion.processor.worker.write_raw_event") as mock_write,
-            patch("dora.ingestion.processor.worker.mark_done"),
+            patch(
+                "dora.ingestion.processor.worker.record_processed_event"
+            ) as mock_write,
             patch("dora.ingestion.processor.worker.mark_failed"),
         ):
             await process_event(event)
@@ -234,8 +235,9 @@ class TestProcessEvent:
             "attempts": 0,
         }
         with (
-            patch("dora.ingestion.processor.worker.write_raw_event") as mock_write,
-            patch("dora.ingestion.processor.worker.mark_done"),
+            patch(
+                "dora.ingestion.processor.worker.record_processed_event"
+            ) as mock_write,
             patch("dora.ingestion.processor.worker.mark_failed"),
         ):
             await process_event(event)

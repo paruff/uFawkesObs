@@ -62,27 +62,20 @@ jobs:
       fail-on-severity: high
       comment-summary-in-pr: "true"
 
-  # ─── Stage 3: Build & Validate ─────────────────────────────────────────
-  # Config validation + supply chain — only runs after code is clean
-  build:
-    name: Build & Validate
-    needs: [security, dependency-review]
-    uses: paruff/ufawkespipe/.github/workflows/reusable-build.yml@82f71c11a71824aa39304ccdb5ef022815449649 # v3.1.0
-    with:
-      validate-prometheus: true
-      validate-otel: true
-      # Off: the shared check runs a bare `-config.verify`, which fails on Tempo's
-      # intentional MCP-enabled warning (#747). ci-quality's `make lint-config`
-      # validates Tempo via scripts/validate-tempo.sh, tolerating only that warning.
-      validate-tempo: false
-      validate-grafana: true
-      fail-on-latest: true
-      enable-coverage-gate: false
-
   # ─── Gate: Pipeline Complete ────────────────────────────────────────────
+  # The former Build & Validate stage was removed: with the coverage gate off
+  # it only re-ran ci-quality's required `Validate Configs` (make lint-config
+  # covers prometheus/otel/grafana AND tempo/loki/amtool/alloy) and its
+  # :latest check (ci-quality's Supply Chain). One home per check.
+  #
+  # Preflight and Security stay although parts overlap ci.yml/ci-quality:
+  # preflight also runs the pre-push hook stage, commit-format, the PR-size
+  # gate, scripts/preflight.sh and the .env.example placeholder check; the
+  # security stage is this repo's only GitHub Security-tab feed (SARIF) and
+  # its only TruffleHog/safety/Dockerfile scans.
   pipeline-complete:
     name: Pipeline Complete
-    needs: [preflight, lint, security, dependency-review, build]
+    needs: [preflight, lint, security, dependency-review]
     if: always()
     runs-on: ubuntu-24.04
     steps:
@@ -93,20 +86,28 @@ jobs:
           echo "workflow:${{ github.workflow }}"
           echo "job:${{ github.job }}"
 
+      # Only 'success' passes. The old check failed on the literal 'failure'
+      # only, so a cancelled or timed-out stage (e.g. security cancelled
+      # mid-scan) printed PASSED and the required check went green.
       - name: Check results
         run: |
           echo "=== Pipeline Results ==="
-          echo "Preflight:          ${{ needs.preflight.result }}"
-          echo "Static Analysis:    ${{ needs.lint.result }}"
-          echo "Security Scanning:  ${{ needs.security.result }}"
-          echo "Dependency Review:  ${{ needs.dependency-review.result }}"
-          echo "Build & Validate:   ${{ needs.build.result }}"
-
-          if [ "${{ needs.preflight.result }}" == "failure" ] || \
-             [ "${{ needs.lint.result }}" == "failure" ] || \
-             [ "${{ needs.security.result }}" == "failure" ] || \
-             [ "${{ needs.dependency-review.result }}" == "failure" ] || \
-             [ "${{ needs.build.result }}" == "failure" ]; then
+          fail=0
+          for stage in \
+            "Preflight:${{ needs.preflight.result }}" \
+            "Static Analysis:${{ needs.lint.result }}" \
+            "Security Scanning:${{ needs.security.result }}" \
+            "Dependency Review:${{ needs.dependency-review.result }}"; do
+            name="${stage%%:*}"
+            result="${stage#*:}"
+            if [ "${result}" == "success" ]; then
+              echo "✅ ${name}: ${result}"
+            else
+              echo "❌ ${name}: ${result} — only 'success' passes this gate"
+              fail=1
+            fi
+          done
+          if [ "${fail}" -ne 0 ]; then
             echo ""
             echo "❌ Pipeline FAILED"
             exit 1

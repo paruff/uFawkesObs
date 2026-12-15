@@ -10,10 +10,9 @@ Tests cover:
 - FDRT edge cases (null recovery, single deployment)
 - Proxy metrics flag propagation
 - CLI argument parsing
-- Prometheus pushgateway output format
+- Prometheus exposition output format
 """
 
-import base64
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -21,10 +20,10 @@ import pytest
 from dora.compute.metrics import (
     _merge_team_results,
     _print_table,
-    _push_metrics,
     classify_tier,
     main,
     parse_args,
+    render_prometheus_text,
 )
 
 # ── Tests: DORA Tier Classification ────────────────────────────────────────────
@@ -241,15 +240,17 @@ class TestFDRTEdgeCases:
         assert results[0].get("fdrt_p50_hours") is None
 
 
-# ── Tests: Prometheus Push ─────────────────────────────────────────────────────
+# ── Tests: Prometheus exposition (scrape endpoint) ────────────────────────────
 
 
-class TestPushMetrics:
-    """Verify Prometheus pushgateway output format."""
+class TestRenderPrometheusText:
+    """Verify the /metrics exposition document dora-api serves.
 
-    @pytest.mark.asyncio
-    async def test_push_metrics_format(self):
-        """Check that push payload contains expected Prometheus gauge lines."""
+    These replace the Pushgateway tests: the push path is gone (dora-api is
+    scraped directly), but the format invariants it guarded still matter.
+    """
+
+    def test_format_contains_ratio_twins_and_trailing_newline(self):
         record = {
             "team_id": "org/repo",
             "deployment_frequency": 10.0,
@@ -266,118 +267,35 @@ class TestPushMetrics:
             "dora_tier_rework_rate": "elite",
         }
 
-        with patch("aiohttp.ClientSession") as mock_client_session:
-            # Mock for: async with aiohttp.ClientSession() as session:
-            # Use MagicMock (not AsyncMock) because MagicMock.__aenter__/__aexit__
-            # return proper async context manager coroutines.
-            mock_session = MagicMock()
-            mock_client_session.return_value.__aenter__.return_value = mock_session
+        text = render_prometheus_text([record])
 
-            # Mock for: async with session.put(url, data=payload) as resp:
-            mock_resp = MagicMock()
-            mock_resp.status = 200
-            mock_session.put.return_value.__aenter__.return_value = mock_resp
+        # #729: the _ratio twins ride the same renderer.
+        assert 'dora_cfr_ratio{team_id="org/repo",tier="high"} 0.05' in text
+        assert "dora_rework_rate_ratio{" in text
+        # The text exposition format requires every line, including the last,
+        # to be newline-terminated or Prometheus rejects the whole scrape.
+        assert text.endswith("\n")
 
-            await _push_metrics([record], "http://localhost:9091")
+    def test_help_and_type_appear_once_per_metric(self):
+        """Grouped by metric, not by team: HELP/TYPE may appear only once per
+        metric name in one document, or Prometheus rejects the response."""
+        results = [
+            {"team_id": "a/b", "deployment_frequency": 1.0, "proxy_metrics": False},
+            {"team_id": "c/d", "deployment_frequency": 2.0, "proxy_metrics": False},
+        ]
 
-            # Verify PUT was called with correct URL and Prometheus text payload
-            mock_session.put.assert_called()
-            # #729: the _ratio twins ride the push path too.
-            payload = mock_session.put.call_args.kwargs["data"]
-            assert 'dora_cfr_ratio{team_id="org/repo",tier="high"} 0.05' in payload
-            assert "dora_rework_rate_ratio{" in payload
+        text = render_prometheus_text(results)
 
-    @pytest.mark.asyncio
-    async def test_push_metrics_job_name_has_no_slash_in_url(self):
-        """Regression test, now covering two incidents against the same
-        invariant. Originally (2026-08-18): job_name included a literal
-        '/' (f"ufawkesdora/{tid}") embedded directly in the pushgateway
-        URL path (.../metrics/job/{job_name}) -- Pushgateway parses path
-        segments after /job/<name> as alternating grouping-key label/value
-        pairs, so an embedded '/' produces a dangling unpaired segment and
-        a 400 Bad Request. That was "fixed" by string-replacing '/', then
-        later regressed a different way (#276, 2026-08-31): switching to
-        urllib.parse.quote(tid, safe='') percent-encoded '/' as '%2F', but
-        Pushgateway's HTTP router decodes %2F back to a literal '/' before
-        parsing the path -- same 400, different-looking cause. Both
-        confirmed live against a running Pushgateway. Fixed for real via
-        Pushgateway's documented job@base64/<value> path convention (#290)
-        -- verify the job name segment, once base64-decoded, is never
-        parsed as containing a raw '/' by Pushgateway's router (i.e. no
-        literal '/' reaches the URL path outside the base64 blob).
-        """
-        record = {
-            "team_id": "paruff/uFawkesObs",
-            "deployment_frequency": 1.0,
-            "proxy_metrics": False,
-        }
+        assert text.count("# HELP dora_deployment_frequency_per_week") == 1
+        assert text.count("# TYPE dora_deployment_frequency_per_week") == 1
+        assert 'dora_deployment_frequency_per_week{team_id="a/b"} 1.0' in text
+        assert 'dora_deployment_frequency_per_week{team_id="c/d"} 2.0' in text
 
-        with patch("aiohttp.ClientSession") as mock_client_session:
-            mock_session = MagicMock()
-            mock_client_session.return_value.__aenter__.return_value = mock_session
-
-            mock_resp = MagicMock()
-            mock_resp.status = 200
-            mock_session.put.return_value.__aenter__.return_value = mock_resp
-
-            await _push_metrics([record], "http://localhost:9091")
-
-            called_url = (
-                mock_session.put.call_args.kwargs.get("url")
-                or mock_session.put.call_args.args[0]
-            )
-            assert "/metrics/job@base64/" in called_url, (
-                f"expected the job@base64 pushgateway path convention: {called_url!r}"
-            )
-            job_segment = called_url.split("/metrics/job@base64/", 1)[1]
-            assert "/" not in job_segment, (
-                f"pushgateway job name segment must not contain '/': {called_url!r}"
-            )
-
-    @pytest.mark.asyncio
-    async def test_push_metrics_payload_ends_with_newline(self):
-        """Regression test: payload previously had no trailing newline
-        ("\n".join(lines) with nothing after the last line). Prometheus's
-        text exposition format requires every metric line -- including the
-        last -- to be newline-terminated; without it Pushgateway rejects
-        the whole push with 400 "unexpected end of input stream". Confirmed
-        live against a real Pushgateway 1.11.0 response body (2026-08-18):
-        this bug meant DORA metrics had never successfully reached
-        Prometheus via pushgateway, even after the job-name slash fix.
-        """
-        record = {
-            "team_id": "org/repo",
-            "deployment_frequency": 10.0,
-            "proxy_metrics": False,
-            "dora_tier_deployment_frequency": "elite",
-        }
-
-        with patch("aiohttp.ClientSession") as mock_client_session:
-            mock_session = MagicMock()
-            mock_client_session.return_value.__aenter__.return_value = mock_session
-
-            mock_resp = MagicMock()
-            mock_resp.status = 200
-            mock_session.put.return_value.__aenter__.return_value = mock_resp
-
-            await _push_metrics([record], "http://localhost:9091")
-
-            sent_payload = (
-                mock_session.put.call_args.kwargs.get("data")
-                or mock_session.put.call_args.args[1]
-            )
-            assert sent_payload.endswith("\n"), (
-                "pushgateway payload must end with a newline or Prometheus's "
-                "text-format parser rejects the whole push with a 400"
-            )
-
-    @pytest.mark.asyncio
-    async def test_push_metrics_escapes_label_value_injection(self):
+    def test_escapes_label_value_injection(self):
         """Security regression (#276): team_id originates from ingested
         webhook payloads (the `repo` field) and is therefore untrusted.
         A value containing '"', '\\', or a newline must not be able to
-        inject extra Prometheus metric lines/labels into the pushed
-        payload -- it must come back escaped per the text-exposition spec.
+        inject extra Prometheus metric lines/labels into the document.
         """
         record = {
             "team_id": 'evil"} extra_metric{foo="bar',
@@ -386,96 +304,16 @@ class TestPushMetrics:
             "dora_tier_deployment_frequency": "elite",
         }
 
-        with patch("aiohttp.ClientSession") as mock_client_session:
-            mock_session = MagicMock()
-            mock_client_session.return_value.__aenter__.return_value = mock_session
+        text = render_prometheus_text([record])
 
-            mock_resp = MagicMock()
-            mock_resp.status = 200
-            mock_session.put.return_value.__aenter__.return_value = mock_resp
+        assert 'team_id="evil\\"} extra_metric{foo=\\"bar"' in text
+        metric_lines = [
+            line for line in text.splitlines() if line and not line.startswith("#")
+        ]
+        assert len(metric_lines) == 1
 
-            await _push_metrics([record], "http://localhost:9091")
-
-            sent_payload = (
-                mock_session.put.call_args.kwargs.get("data")
-                or mock_session.put.call_args.args[1]
-            )
-            # The raw unescaped quote must never appear unescaped inside a
-            # label value -- every '"' in team_id must be preceded by '\'.
-            assert 'team_id="evil\\"} extra_metric{foo=\\"bar"' in sent_payload
-            # Only the intended two metric lines exist -- no injected line.
-            metric_lines = [
-                line
-                for line in sent_payload.splitlines()
-                if line and not line.startswith("#")
-            ]
-            assert len(metric_lines) == 1
-
-    @pytest.mark.asyncio
-    async def test_push_metrics_base64_encodes_job_name(self):
-        """Security + correctness regression (#276, #290): team_id was
-        first only partially sanitized (just '/' stripped), then briefly
-        percent-encoded via urllib.parse.quote -- but Pushgateway's HTTP
-        router decodes %2F back to a literal '/' before parsing the URL
-        path into job/grouping-key segments, so percent-encoding a '/'
-        broke every real "org/repo" team_id with HTTP 400 ("odd number of
-        components in label string"), confirmed live against a real
-        Pushgateway instance (#290). Pushgateway's own documented fix for
-        job names containing arbitrary characters is the job@base64/<val>
-        path convention -- verify the URL uses that path, and that the
-        base64 segment round-trips to the exact expected job name (no
-        raw '/', ' ', '?', or '&' ever reaching the URL path itself).
-        """
-        record = {
-            "team_id": "org/repo with spaces?and&stuff",
-            "deployment_frequency": 1.0,
-            "proxy_metrics": False,
-        }
-
-        with patch("aiohttp.ClientSession") as mock_client_session:
-            mock_session = MagicMock()
-            mock_client_session.return_value.__aenter__.return_value = mock_session
-
-            mock_resp = MagicMock()
-            mock_resp.status = 200
-            mock_session.put.return_value.__aenter__.return_value = mock_resp
-
-            await _push_metrics([record], "http://localhost:9091")
-
-            called_url = (
-                mock_session.put.call_args.kwargs.get("url")
-                or mock_session.put.call_args.args[0]
-            )
-            assert "/metrics/job@base64/" in called_url
-            job_segment = called_url.split("/metrics/job@base64/", 1)[1]
-            assert " " not in job_segment
-            assert "/" not in job_segment
-            assert "?" not in job_segment
-            assert "&" not in job_segment
-
-            padded = job_segment + "=" * (-len(job_segment) % 4)
-            decoded = base64.urlsafe_b64decode(padded).decode()
-            assert decoded == "ufawkesdora_org/repo with spaces?and&stuff"
-
-    @pytest.mark.asyncio
-    async def test_push_metrics_handles_pushgateway_error(self):
-        """Pushgateway failure should log warning, not crash."""
-        record = {
-            "team_id": "org/repo",
-            "deployment_frequency": 5.0,
-            "proxy_metrics": False,
-        }
-
-        with patch("aiohttp.ClientSession") as mock_client_session:
-            # Mock for: async with aiohttp.ClientSession() as session:
-            mock_session = MagicMock()
-            mock_client_session.return_value.__aenter__.return_value = mock_session
-
-            # session.put() raises ConnectionError
-            mock_session.put.side_effect = ConnectionError("Connection refused")
-
-            # Should not raise
-            await _push_metrics([record], "http://localhost:9091")
+    def test_empty_results_render_nothing(self):
+        assert render_prometheus_text([]) == ""
 
 
 # ── Tests: CLI Arguments ───────────────────────────────────────────────────────
@@ -499,11 +337,6 @@ class TestParseArgs:
         args = parse_args(["--team", "paruff/uFawkesObs"])
         assert args.team == "paruff/uFawkesObs"
 
-    def test_pushgateway_url(self):
-        """--pushgateway should set the URL."""
-        args = parse_args(["--pushgateway", "http://prometheus:9091"])
-        assert args.pushgateway == "http://prometheus:9091"
-
     def test_verbose_flag(self):
         """-v should set verbose=True."""
         args = parse_args(["-v"])
@@ -516,21 +349,17 @@ class TestParseArgs:
 
     def test_all_args(self):
         """All args can be combined."""
-        args = parse_args(
-            ["-w", "7", "-t", "my/repo", "-p", "http://pg:9091", "-v", "--json"]
-        )
+        args = parse_args(["-w", "7", "-t", "my/repo", "-v", "--json"])
         assert args.window == 7
         assert args.team == "my/repo"
-        assert args.pushgateway == "http://pg:9091"
         assert args.verbose is True
         assert args.json is True
 
     def test_short_flags(self):
         """Short flags work."""
-        args = parse_args(["-w", "14", "-t", "team-a", "-p", "http://pg:9091", "-v"])
+        args = parse_args(["-w", "14", "-t", "team-a", "-v"])
         assert args.window == 14
         assert args.team == "team-a"
-        assert args.pushgateway == "http://pg:9091"
         assert args.verbose is True
 
 
@@ -632,9 +461,7 @@ class TestMainEntryPoint:
         with (
             patch(
                 "dora.compute.metrics.parse_args",
-                return_value=MagicMock(
-                    window=7, team=None, pushgateway=None, verbose=False, json=False
-                ),
+                return_value=MagicMock(window=7, team=None, verbose=False, json=False),
             ),
             patch("dora.compute.metrics.asyncio.run") as mock_run,
         ):

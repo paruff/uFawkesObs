@@ -239,6 +239,12 @@ class TestAuditFindings:
         a = self._deployment()
         assert payload_hash(a) == payload_hash({**a, "deploy_duration_seconds": 42})
         assert payload_hash(a) != payload_hash({**a, "status": "failed"})
+        # deployed_at is stamped at send time (send-dora-deployment-event.sh
+        # runs `date -u` per invocation), so a retried job always sends a new
+        # one — including it made the dedupe miss every retry (AF-02).
+        assert payload_hash(a) == payload_hash(
+            {**a, "deployed_at": "2026-07-01T09:00:00Z"}
+        )
 
 
 class TestDeploymentIntent:

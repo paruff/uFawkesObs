@@ -1,7 +1,7 @@
 """uFawkesDORA DORA Metrics Computation.
 
 Computes all five DORA delivery metrics from the raw_events table and
-writes results to dora_snapshots + Prometheus pushgateway.
+renders them as a Prometheus exposition document (see render_prometheus_text).
 
 Metrics (DORA 2025):
   - Deployment Frequency (deploys/week)
@@ -17,16 +17,13 @@ DORA 2025 classification:
 
 Usage:
     python compute/metrics.py --window 30 --team paruff/uFawkesObs
-    python compute/metrics.py --window 90 --pushgateway http://localhost:9091
-    python compute/metrics.py --window 7 --team all --verbose
+    python compute/metrics.py --window 7 --team all --verbose --json
 """
 
 import argparse
 import asyncio
-import base64
 import json
 import logging
-from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .metrics_db_sqlite import MetricsDB
@@ -99,15 +96,13 @@ def classify_tier(metric_name: str, value: float | None) -> str:
 async def compute_all_metrics(
     window_days: int,
     team: str | None = None,
-    pushgateway: str | None = None,
     verbose: bool = False,
 ) -> list[dict[str, Any]]:
-    """Compute all DORA metrics and write results.
+    """Compute all DORA metrics.
 
     Args:
         window_days: Number of days to look back.
         team: Team/repo filter. ``None`` or ``"all"`` for all teams.
-        pushgateway: Prometheus pushgateway URL for metric emission.
         verbose: Enable debug logging.
 
     Returns:
@@ -133,17 +128,7 @@ async def compute_all_metrics(
         )
 
     # Merge results by team
-    results = _merge_team_results(df, lt, fdrt_res, cfr, rr)
-
-    # Write to dora_snapshots
-    async with MetricsDB() as db:
-        await _write_snapshots(db, results, window_days)
-
-    # Push to Prometheus pushgateway
-    if pushgateway:
-        await _push_metrics(results, pushgateway)
-
-    return results
+    return _merge_team_results(df, lt, fdrt_res, cfr, rr)
 
 
 def _ensure_team_entry(
@@ -228,19 +213,6 @@ def _merge_team_results(
     return list(teams.values())
 
 
-async def _write_snapshots(
-    db: MetricsDB,
-    results: list[dict[str, Any]],
-    window_days: int,
-):
-    """Write metric results to the dora_snapshots table."""
-    window_end = datetime.now(UTC)
-    window_start = window_end - timedelta(days=window_days)
-
-    for record in results:
-        await db.write_snapshot(record, window_start, window_end)
-
-
 def _escape_label_value(value: str) -> str:
     """Escape a string for use as a Prometheus text-exposition label value.
 
@@ -252,8 +224,8 @@ def _escape_label_value(value: str) -> str:
 
 
 # Every gauge this module emits, paired with the result keys holding its value
-# and its DORA tier. Declared once so the scrape renderer below and the legacy
-# Pushgateway push cannot drift apart.
+# and its DORA tier. Single source: render_prometheus_text is the only
+# renderer — Prometheus scrapes dora-api's /metrics directly.
 _GAUGES: tuple[tuple[str, str, str | None], ...] = (
     (
         "dora_deployment_frequency_per_week",
@@ -311,107 +283,12 @@ def render_prometheus_text(results: list[dict[str, Any]]) -> str:
     return "\n".join(lines) + "\n" if lines else ""
 
 
-async def _push_metrics(
-    results: list[dict[str, Any]],
-    pushgateway_url: str,
-):
-    """Push DORA metrics to Prometheus pushgateway.
-
-    Each metric gets a separate push with team_id, tier labels.
-    """
-    import aiohttp
-
-    for record in results:
-        tid = record["team_id"]
-        tier = record.get("dora_tier_deployment_frequency", "unknown")
-
-        # Build Prometheus text format payload
-        lines: list[str] = []
-
-        def gauge(
-            name: str,
-            value: float | None,
-            tier_label: str | None = None,
-            _tid: str = tid,
-            _lines: list[str] = lines,
-        ) -> None:
-            if value is None:
-                return
-            labels = f'team_id="{_escape_label_value(_tid)}"'
-            if tier_label:
-                labels += f',tier="{_escape_label_value(tier_label)}"'
-            _lines.append(f"# HELP {name} DORA metric")
-            _lines.append(f"# TYPE {name} gauge")
-            _lines.append(f"{name}{{{labels}}} {value}")
-
-        gauge(
-            "dora_deployment_frequency_per_week",
-            record.get("deployment_frequency"),
-            tier,
-        )
-        gauge(
-            "dora_lead_time_p50_hours",
-            record.get("lead_time_p50_hours"),
-            record.get("dora_tier_lead_time"),
-        )
-        gauge("dora_lead_time_p95_hours", record.get("lead_time_p95_hours"))
-        gauge(
-            "dora_fdrt_p50_hours",
-            record.get("fdrt_p50_hours"),
-            record.get("dora_tier_fdrt"),
-        )
-        gauge(
-            "dora_cfr_pct",
-            record.get("change_failure_rate"),
-            record.get("dora_tier_cfr"),
-        )
-        gauge(
-            "dora_rework_rate_pct",
-            record.get("rework_rate_pct"),
-            record.get("dora_tier_rework_rate"),
-        )
-        gauge(
-            "dora_cfr_ratio",
-            record.get("change_failure_rate"),
-            record.get("dora_tier_cfr"),
-        )
-        gauge(
-            "dora_rework_rate_ratio",
-            record.get("rework_rate_pct"),
-            record.get("dora_tier_rework_rate"),
-        )
-
-        payload = "\n".join(lines) + "\n"
-        job_name = f"ufawkesdora_{tid}"
-        # Pushgateway's HTTP router decodes %2F back to a literal '/' before
-        # parsing the URL path into job/grouping-key segments, so a plain
-        # percent-encoded job name (as urllib.parse.quote produces) breaks
-        # on any team_id containing '/' — i.e. every real "org/repo" value —
-        # with HTTP 400 ("odd number of components in label string").
-        # Pushgateway's own fix for this is the documented job@base64/<val>
-        # path convention: https://github.com/prometheus/pushgateway#url
-        job_name_b64 = base64.urlsafe_b64encode(job_name.encode()).decode().rstrip("=")
-
-        try:
-            async with aiohttp.ClientSession() as session:
-                url = f"{pushgateway_url.rstrip('/')}/metrics/job@base64/{job_name_b64}"
-                async with session.put(url, data=payload) as resp:
-                    if resp.status not in (200, 202):
-                        logger.warning(
-                            "Pushgateway returned %d for %s", resp.status, job_name
-                        )
-                    else:
-                        logger.debug("Pushed metrics for %s", tid)
-        except (TimeoutError, aiohttp.ClientError, OSError) as e:
-            logger.warning("Failed to push metrics for %s: %s", tid, e)
-
-
 # ── CLI ────────────────────────────────────────────────────────────────────────
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Compute DORA delivery metrics from PostgreSQL/TimescaleDB",
+        description="Compute DORA delivery metrics from the SQLite event store",
     )
     parser.add_argument(
         "--window",
@@ -425,12 +302,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "-t",
         default=None,
         help="Team/repo filter (default: all teams)",
-    )
-    parser.add_argument(
-        "--pushgateway",
-        "-p",
-        default=None,
-        help="Prometheus pushgateway URL (e.g. http://localhost:9091)",
     )
     parser.add_argument(
         "--verbose",
@@ -450,7 +321,6 @@ async def main_async(args: argparse.Namespace):
     results = await compute_all_metrics(
         window_days=args.window,
         team=args.team,
-        pushgateway=args.pushgateway,
         verbose=args.verbose,
     )
 

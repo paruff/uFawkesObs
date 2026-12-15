@@ -354,3 +354,45 @@ class TestCommentSummary:
         )
         assert "no deployable compose/config/dashboard changes were detected" in joined
         assert "Changed paths: compose=" in joined
+
+
+class TestSSHPinnedHostKey:
+    """Every SSH deploy/rollback path must pin the host key.
+
+    The old `ssh-keyscan` TOFU fallback accepted whatever key answered, so an
+    on-path attacker on the first run received DEPLOY_KEY and served the
+    deploy a repo of their choosing."""
+
+    @pytest.mark.parametrize(
+        "workflow_path",
+        [
+            PROJECT_ROOT / ".github" / "workflows" / "deploy.yml",
+            PROJECT_ROOT / ".github" / "workflows" / "cfr-rollback.yml",
+        ],
+    )
+    def test_no_ssh_keyscan_anywhere(self, workflow_path: pathlib.Path) -> None:
+        text = workflow_path.read_text(encoding="utf-8")
+        # Only the invocation counts: error messages naming the removed
+        # fallback are fine.
+        assert not re.search(r"^\s*ssh-keyscan\b", text, re.MULTILINE), (
+            f"{workflow_path.name}: ssh-keyscan TOFU fallback must stay removed"
+        )
+
+    def test_every_ssh_job_validates_host_key(
+        self, deploy_workflow: dict[str, Any]
+    ) -> None:
+        ssh_jobs = [
+            (name, job)
+            for name, job in deploy_workflow["jobs"].items()
+            if "Add deploy host to known_hosts"
+            in "\n".join(str(s.get("name", "")) for s in job.get("steps", []))
+        ]
+        assert ssh_jobs, "no SSH deploy jobs found — did the deploy jobs move?"
+        for name, job in ssh_jobs:
+            joined = "\n".join(str(s) for s in job.get("steps", []))
+            assert "DEPLOY_HOST_KEY" in joined, (
+                f"job {name} uses SSH but never checks DEPLOY_HOST_KEY"
+            )
+            assert "refusing to trust an unverified host key" in joined or (
+                "Missing DEPLOY_HOST_KEY" in joined
+            ), f"job {name} has no hard failure when DEPLOY_HOST_KEY is unset"

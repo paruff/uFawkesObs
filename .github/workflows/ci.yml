@@ -69,46 +69,7 @@ jobs:
         if: always()
         run: echo "job-finish:$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
-  validate:
-    name: Pre-commit Hooks (All Files)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    if: github.event_name == 'push'
-    permissions:
-      contents: read
-      pull-requests: write
-    steps:
-      - name: job-start
-        run: |
-          echo "job-start:$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          echo "sha:${{ github.sha }}"
-          echo "workflow:${{ github.workflow }}"
-          echo "job:${{ github.job }}"
-
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.12.7"
-
-      - name: Install pre-commit
-        run: pip install pre-commit
-
-      - name: Cache pre-commit environments
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.cache/pre-commit
-          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
-          restore-keys: |
-            pre-commit-${{ runner.os }}-
-
-      - name: Run pre-commit hooks
-        run: pre-commit run --all-files
-
-      - name: job-finish
-        if: always()
-        run: echo "job-finish:$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  # No push-stage job here: on push to main, ci-pipeline.yml's Pre-flight runs
+  # pre-commit over all files already (plus the pre-push stage, commit-format
+  # and the .env.example placeholder check). The required branch-protection
+  # check "Pre-commit Hooks" is the pull_request job above and is untouched.

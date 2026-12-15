@@ -44,7 +44,7 @@ EXPECTED_INGESTION_FILES = [
 EXPECTED_COMPUTE_FILES = [
     "__init__.py",
     "metrics.py",
-    "requirements.txt",
+    "metrics_db_sqlite.py",
 ]
 EXPECTED_EVENT_SCHEMAS = [
     "deployment-event.schema.json",
@@ -270,34 +270,29 @@ class TestComputeFoldIn:
 
 
 class TestDoraComputeFiles:
-    """dora-compute build inputs moved/added for issue #205."""
+    """The standalone compute service is gone; only its modules are shipped.
 
-    EXPECTED_FILES = ["Dockerfile", "run.sh"]
+    dora-compute ran as its own container until its loop moved into dora-api's
+    lifespan. Its build inputs (Dockerfile, run.sh, requirements) went with it
+    — keeping them means a second, unused definition of how to start compute.
+    """
 
-    @pytest.mark.parametrize("rel", EXPECTED_FILES)
-    def test_file_present(self, rel: str) -> None:
-        assert (DORA_DIR / "compute" / rel).is_file(), (
-            f"expected dora/compute/{rel} — issue #205 did not land"
+    REMOVED_FILES = ["Dockerfile", "run.sh", "requirements.txt", "requirements.lock"]
+
+    @pytest.mark.parametrize("rel", REMOVED_FILES)
+    def test_removed_with_the_service(self, rel: str) -> None:
+        assert not (DORA_DIR / "compute" / rel).exists(), (
+            f"dora/compute/{rel} is dead: the compute loop runs in dora-api"
         )
 
-    def test_dockerfile_uses_exec_form_cmd(self) -> None:
-        compute_dockerfile = (DORA_DIR / "compute" / "Dockerfile").read_text(
-            encoding="utf-8"
-        )
+    def test_ingestion_dockerfile_keeps_exec_form_cmd(self) -> None:
         ingestion_dockerfile = (DORA_DIR / "ingestion" / "Dockerfile").read_text(
             encoding="utf-8"
-        )
-        assert 'CMD ["/bin/sh", "./run.sh"]' in compute_dockerfile, (
-            "compute image must invoke the shell in exec form so PID 1 receives "
-            "SIGTERM while the script still runs under /bin/sh"
         )
         assert (
             'CMD ["uvicorn", "ingestion.api.main:app", "--host", "0.0.0.0", "--port", "8088"]'
             in ingestion_dockerfile
         ), "ingestion image must keep the uvicorn entrypoint in exec form"
-        assert "chmod +x ./run.sh" in compute_dockerfile, (
-            "compute script must be executable before direct exec-form CMD"
-        )
         assert "\nCMD uvicorn" not in ingestion_dockerfile, (
             "ingestion Dockerfile must not use plain shell-form CMD"
         )
