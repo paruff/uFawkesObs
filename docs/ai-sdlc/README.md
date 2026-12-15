@@ -67,6 +67,7 @@ then open its intent, spec or plan.
 | `audit-medium-low` | Medium and low audit findings (AF-02 06 09 10 14) | - | - | [plan](audit-medium-low/plan.md) |
 | `woodpecker-scrape` | Scrape Woodpecker /metrics and add a community dashboard (#740) | - | - | [plan](woodpecker-scrape/plan.md) |
 | `pipeline-gate-dora-idempotency` | Gate on success only, pin the deploy host key, make DORA event recording idempotent (#788) | - | - | [plan](pipeline-gate-dora-idempotency/plan.md) |
+| `audit-followups` | Remaining repository-audit findings: OTLP binding, local scripts, dead pre-commit hooks | - | - | [plan](audit-followups/plan.md) |
 
 ## Decisions
 
