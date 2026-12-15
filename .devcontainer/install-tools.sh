@@ -54,6 +54,9 @@ fi
 # fawkes-space ships pre-commit; Debian 13 also refuses `pip install --user`
 # (externally managed), so install only where it's missing.
 command -v pre-commit > /dev/null 2>&1 || python3 -m pip install --user --quiet "pre-commit==4.5.1"
+# scripts/shift-left.sh reads .pre-commit-config.yaml with python3 + PyYAML,
+# and pre-commit may live in another interpreter (pipx, uv), so check it here.
+python3 -c 'import yaml' 2> /dev/null || python3 -m pip install --user --quiet pyyaml
 pre-commit install --hook-type commit-msg
 
 GH=https://github.com

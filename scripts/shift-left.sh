@@ -34,7 +34,7 @@ for r in (yaml.safe_load(open(sys.argv[1])) or {}).get("repos") or []:
     if url.lower().rstrip("/").removesuffix(".git").endswith("paruff/ufawkespipe"):
         print(url, r.get("rev", ""))
         break
-' "$root/.pre-commit-config.yaml")" || die "cannot read $root/.pre-commit-config.yaml"
+' "$root/.pre-commit-config.yaml")" || die "cannot read $root/.pre-commit-config.yaml (needs python3 with PyYAML: python3 -m pip install --user pyyaml)"
 [[ -n "$pinned" ]] || die "no paruff/uFawkesPipe repo in .pre-commit-config.yaml, so there is no pinned rev to run $tool from"
 repo="${pinned% *}"
 rev="${pinned##* }"
