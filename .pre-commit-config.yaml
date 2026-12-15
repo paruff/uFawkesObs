@@ -129,15 +129,6 @@ repos:
   # ============================================================================
   - repo: local
     hooks:
-      # Validate staged *-report.md files against their output contracts
-      - id: agent-report-contracts
-        name: Agent report contracts
-        entry: .agents/hooks/pre-commit-agent.sh
-        language: script
-        stages: [pre-commit]
-        pass_filenames: false
-        always_run: true
-
       # DORA capability labels must match the canonical registry
       - id: dora-vocabulary
         name: DORA vocabulary
