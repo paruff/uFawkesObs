@@ -66,6 +66,7 @@ then open its intent, spec or plan.
 | `configurable-host-ports` | Configurable host ports for Grafana and the telemetry generator, and the InSpec ports control that reads them | - | - | [plan](configurable-host-ports/plan.md) |
 | `audit-medium-low` | Medium and low audit findings (AF-02 06 09 10 14) | - | - | [plan](audit-medium-low/plan.md) |
 | `woodpecker-scrape` | Scrape Woodpecker /metrics and add a community dashboard (#740) | - | - | [plan](woodpecker-scrape/plan.md) |
+| `pipeline-gate-dora-idempotency` | Gate on success only, pin the deploy host key, make DORA event recording idempotent (#788) | - | - | [plan](pipeline-gate-dora-idempotency/plan.md) |
 
 ## Decisions
 
