@@ -32,7 +32,7 @@ if [[ "${WAIT_CONTEXT}" == "compose" ]]; then
 else
   SERVICES=(
     "Prometheus|http://localhost:9090/-/healthy"
-    "Grafana|http://localhost:3000/api/health"
+    "Grafana|http://localhost:${GRAFANA_PORT:-3000}/api/health"
     "Loki|http://localhost:3100/ready"
     "Tempo|http://localhost:3200/ready"
     "Alloy|http://localhost:12345/-/ready"
