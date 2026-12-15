@@ -90,7 +90,8 @@ async def get_pool(
         await _pool.commit()
         await _ensure_payload_hash_column(_pool)
         # The worker runs in-process, so a row left 'processing' belongs to a
-        # worker that died before mark_done (AF-11).
+        # worker that died before recording the event (AF-11); the replay is
+        # safe because record_processed_event skips an already-recorded id.
         await _pool.execute(
             "UPDATE event_queue SET status = 'pending' WHERE status = 'processing'"
         )
@@ -148,8 +149,9 @@ async def _connect():
 # ── Queue operations ────────────────────────────────────────────────────────
 
 
-async def enqueue_event(payload: dict) -> int:
-    """Insert an event into the event_queue and return its id.
+async def _enqueue_one(conn: aiosqlite.Connection, payload: dict) -> int:
+    """Insert one payload against an already-open connection, deduping on
+    payload_hash; returns the row id (the existing one on a duplicate).
 
     Idempotent: a payload identical to one already enqueued returns the
     existing row's id instead of inserting a duplicate (production-audit
@@ -158,51 +160,36 @@ async def enqueue_event(payload: dict) -> int:
     event_type: str = payload.get("event_type", "unknown")
     source: str = payload.get("repo", "unknown")
     p_hash = _payload_hash(payload)
+    cursor = await conn.execute(
+        "INSERT INTO event_queue (event_type, source, payload, payload_hash) "
+        "VALUES (?, ?, ?, ?) "
+        "ON CONFLICT(payload_hash) WHERE payload_hash IS NOT NULL DO NOTHING",
+        (event_type, source, json.dumps(payload), p_hash),
+    )
+    if cursor.rowcount == 0:
+        row = await (
+            await conn.execute(
+                "SELECT id FROM event_queue WHERE payload_hash = ?", (p_hash,)
+            )
+        ).fetchone()
+        return row[0]
+    return cursor.lastrowid
 
+
+async def enqueue_event(payload: dict) -> int:
+    """Insert an event into the event_queue and return its id."""
     async with _connect() as conn:
-        cursor = await conn.execute(
-            "INSERT INTO event_queue (event_type, source, payload, payload_hash) "
-            "VALUES (?, ?, ?, ?) "
-            "ON CONFLICT(payload_hash) WHERE payload_hash IS NOT NULL DO NOTHING",
-            (event_type, source, json.dumps(payload), p_hash),
-        )
-        if cursor.rowcount == 0:
-            row = await (
-                await conn.execute(
-                    "SELECT id FROM event_queue WHERE payload_hash = ?", (p_hash,)
-                )
-            ).fetchone()
-            return row[0]
-        return cursor.lastrowid
+        return await _enqueue_one(conn, payload)
 
 
 async def enqueue_events(payloads: list[dict]) -> list[int]:
-    """Insert multiple events, deduping each against payload_hash the same
-    way enqueue_event does. SQLite has no cross-statement RETURNING, so ids
-    are read back from lastrowid, which is safe here since writes are
-    serialized through the single shared connection."""
+    """Insert multiple events in one transaction, each deduped the same way
+    enqueue_event dedupes (shared _enqueue_one). All-or-nothing: the single
+    _connect() block commits once, so a failure rolls the whole batch back."""
     ids: list[int] = []
     async with _connect() as conn:
         for payload in payloads:
-            event_type: str = payload.get("event_type", "unknown")
-            source: str = payload.get("repo", "unknown")
-            p_hash = _payload_hash(payload)
-            cursor = await conn.execute(
-                "INSERT INTO event_queue (event_type, source, payload, payload_hash) "
-                "VALUES (?, ?, ?, ?) "
-                "ON CONFLICT(payload_hash) WHERE payload_hash IS NOT NULL DO NOTHING",
-                (event_type, source, json.dumps(payload), p_hash),
-            )
-            if cursor.rowcount == 0:
-                row = await (
-                    await conn.execute(
-                        "SELECT id FROM event_queue WHERE payload_hash = ?",
-                        (p_hash,),
-                    )
-                ).fetchone()
-                ids.append(row[0])
-            else:
-                ids.append(cursor.lastrowid)
+            ids.append(await _enqueue_one(conn, payload))
     return ids
 
 
@@ -254,14 +241,52 @@ async def dequeue_next() -> dict | None:
         }
 
 
-async def mark_done(event_id: int):
-    """Mark an event as successfully processed."""
+async def record_processed_event(
+    event_queue_id: int,
+    event_type: str,
+    source: str,
+    outcome: str,
+    payload: dict,
+    duration_seconds: int | None = None,
+):
+    """Write the processed raw event and mark the queue row done — in ONE
+    transaction.
+
+    These used to be two separate commits (write_raw_event, then mark_done).
+    A restart between them reset the row to 'pending' (see get_pool) and the
+    event was replayed into a second raw_events row, double-counting the
+    deployment in Deployment Frequency, Lead Time and CFR. The INSERT also
+    skips an event_queue_id that is already recorded, so even a replay left
+    over from a crash before this fix cannot duplicate a row.
+    """
+    happened_at = _event_time(payload)
     async with _connect() as conn:
+        await conn.execute(
+            """
+            INSERT INTO raw_events
+                (event_queue_id, event_type, source, outcome,
+                 duration_seconds, metadata, recorded_at)
+            SELECT ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP)
+            WHERE NOT EXISTS (
+                SELECT 1 FROM raw_events WHERE event_queue_id = ?
+            )
+            """,
+            (
+                event_queue_id,
+                event_type,
+                source,
+                outcome,
+                duration_seconds,
+                json.dumps(payload),
+                happened_at,
+                event_queue_id,
+            ),
+        )
         await conn.execute(
             "UPDATE event_queue "
             "SET status = 'done', processed_at = CURRENT_TIMESTAMP "
             "WHERE id = ?",
-            (event_id,),
+            (event_queue_id,),
         )
 
 
@@ -303,37 +328,3 @@ def _event_time(payload: dict) -> str | None:
                 parsed = parsed.astimezone(UTC).replace(tzinfo=None)
             return parsed.isoformat(" ")
     return None
-
-
-async def write_raw_event(
-    event_queue_id: int,
-    event_type: str,
-    source: str,
-    outcome: str,
-    payload: dict,
-    duration_seconds: int | None = None,
-):
-    """Write a processed event to the raw_events table.
-
-    ``recorded_at`` is when the event happened (AF-01), so metrics window and
-    order on it; arrival time stays in ``ingested_at``.
-    """
-    happened_at = _event_time(payload)
-    async with _connect() as conn:
-        await conn.execute(
-            """
-            INSERT INTO raw_events
-                (event_queue_id, event_type, source, outcome,
-                 duration_seconds, metadata, recorded_at)
-            VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
-            """,
-            (
-                event_queue_id,
-                event_type,
-                source,
-                outcome,
-                duration_seconds,
-                json.dumps(payload),
-                happened_at,
-            ),
-        )

@@ -6,12 +6,21 @@ so this module fetches the raw rows and reimplements the same math in
 Python, matching the semantics of those SQL functions.
 """
 
+import importlib
 import json
 import os
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import aiosqlite
+
+# The SQLite DSN parser lives with the event_queue module (the primary owner
+# of DATABASE_URL); this module is a guest of dora-api, not a second decoder.
+# Imported by module path, not statically: the container strips dora/ and loads
+# `compute`/`ingestion` bare, while the tests load `dora.compute`/`dora.ingestion`,
+# and a static try/except import makes mypy see one file under two names.
+_pkg = f"{__package__.rsplit('.', 1)[0]}." if "." in __package__ else ""
+_sqlite_path = importlib.import_module(f"{_pkg}ingestion.api.queue_sqlite")._sqlite_path
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS raw_events (
@@ -24,22 +33,6 @@ CREATE TABLE IF NOT EXISTS raw_events (
     metadata            TEXT,
     recorded_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     ingested_at         TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS dora_snapshots (
-    id                      INTEGER PRIMARY KEY AUTOINCREMENT,
-    team_id                 TEXT NOT NULL,
-    deployment_frequency    REAL,
-    lead_time_hours         REAL,
-    change_failure_rate     REAL,
-    time_to_restore_hours   REAL,
-    fdrt_hours              REAL,
-    rework_rate_pct         REAL,
-    proxy_metrics           BOOLEAN NOT NULL DEFAULT 0,
-    dora_tier               TEXT,
-    snapshot_window_start   TIMESTAMP,
-    snapshot_window_end     TIMESTAMP,
-    recorded_at             TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 """
 
@@ -78,19 +71,6 @@ def _in_window(
 def _compute_environments() -> tuple[str, ...]:
     raw = os.environ.get("DORA_COMPUTE_ENVIRONMENTS", "production")
     return tuple(e.strip() for e in raw.split(",") if e.strip()) or ("production",)
-
-
-def _sqlite_path(dsn: str) -> str:
-    """Translate a sqlite:// DSN into a path aiosqlite understands."""
-    if dsn in ("sqlite://:memory:", ":memory:"):
-        return ":memory:"
-    if dsn.startswith("sqlite:////"):
-        return dsn[len("sqlite:///") :]
-    if dsn.startswith("sqlite:///"):
-        return dsn[len("sqlite:///") :]
-    if dsn.startswith("sqlite://"):
-        return dsn[len("sqlite://") :]
-    return dsn
 
 
 class MetricsDB:
@@ -322,11 +302,11 @@ class MetricsDB:
             if _in_window(metadata, "triggered_at", recorded_at, cutoff):
                 rework_rows.append((source, metadata))
 
-        rework_by_source: dict[str, list[dict]] = {}
+        rework_shas: dict[str, set[str]] = {}
         for source, metadata in rework_rows:
             meta = json.loads(metadata) if metadata else {}
-            if meta.get("user_visible") is True:
-                rework_by_source.setdefault(source, []).append(meta)
+            if meta.get("user_visible") is True and meta.get("deployment_sha"):
+                rework_shas.setdefault(source, set()).add(meta["deployment_sha"])
 
         totals: dict[str, int] = {}
         matched: dict[str, int] = {}
@@ -334,40 +314,10 @@ class MetricsDB:
             totals[source] = totals.get(source, 0) + 1
             meta = json.loads(metadata) if metadata else {}
             commit_sha = meta.get("commit_sha")
-            if commit_sha and any(
-                r.get("deployment_sha") == commit_sha
-                for r in rework_by_source.get(source, [])
-            ):
+            if commit_sha and commit_sha in rework_shas.get(source, set()):
                 matched[source] = matched.get(source, 0) + 1
 
         return [
             {"team_id": source, "rework_pct": matched.get(source, 0) / total}
             for source, total in sorted(totals.items())
         ]
-
-    async def write_snapshot(self, record: dict[str, Any], window_start, window_end):
-        """Write one team's metric record to the dora_snapshots table."""
-        await self._live.execute(
-            """
-            INSERT INTO dora_snapshots
-                (team_id, deployment_frequency, lead_time_hours,
-                 change_failure_rate, time_to_restore_hours,
-                 fdrt_hours, rework_rate_pct, proxy_metrics, dora_tier,
-                 snapshot_window_start, snapshot_window_end, recorded_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-            """,
-            (
-                record["team_id"],
-                record.get("deployment_frequency", 0),
-                record.get("lead_time_p50_hours"),
-                record.get("change_failure_rate"),
-                None,  # time_to_restore_hours — deprecated in favor of fdrt
-                record.get("fdrt_p50_hours"),
-                record.get("rework_rate_pct"),
-                record.get("proxy_metrics", False),
-                record.get("dora_tier_deployment_frequency", "unknown"),
-                window_start.isoformat(" "),
-                window_end.isoformat(" "),
-            ),
-        )
-        await self._live.commit()

@@ -1,7 +1,7 @@
 """uFawkesDORA Ingestion API — stateless FastAPI ingestion endpoint.
 
 Accepts events on ``POST /event``, validates against canonical schemas,
-and enqueues to Postgres using the event_queue table.
+and enqueues to SQLite (the only backend) using the event_queue table.
 
 Endpoints:
     POST /event       — Accept a single event, validate, enqueue.

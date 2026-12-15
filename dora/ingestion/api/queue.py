@@ -11,7 +11,6 @@ from ingestion.api.queue_sqlite import (  # noqa: F401
     enqueue_events,
     get_pool,
     get_queue_depth,
-    mark_done,
     mark_failed,
-    write_raw_event,
+    record_processed_event,
 )
