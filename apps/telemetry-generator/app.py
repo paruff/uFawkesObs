@@ -4,6 +4,7 @@ Produces metrics, logs, and traces for testing observability stack
 """
 
 import logging
+import os
 import random
 import threading
 import time
@@ -22,9 +23,13 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-# Configuration
-OTEL_ENDPOINT = "otel-collector:4317"
-SERVICE_NAME = "telemetry-generator"
+# Configuration. Both come from the environment compose sets, so the container
+# is pointed where compose says rather than at a copy of that value in here.
+OTEL_ENDPOINT = os.environ.get(
+    "OTEL_EXPORTER_OTLP_ENDPOINT", "http://otel-collector:4317"
+)
+OTEL_INSECURE = OTEL_ENDPOINT.startswith("http://")
+SERVICE_NAME = os.environ.get("OTEL_SERVICE_NAME", "telemetry-generator")
 
 # Initialize OpenTelemetry components
 resource = Resource.create({"service.name": SERVICE_NAME})
@@ -32,14 +37,14 @@ resource = Resource.create({"service.name": SERVICE_NAME})
 # Traces
 trace_provider = TracerProvider(resource=resource)
 trace_provider.add_span_processor(
-    BatchSpanProcessor(OTLPSpanExporter(endpoint=OTEL_ENDPOINT, insecure=True))
+    BatchSpanProcessor(OTLPSpanExporter(endpoint=OTEL_ENDPOINT, insecure=OTEL_INSECURE))
 )
 trace.set_tracer_provider(trace_provider)
 tracer = trace.get_tracer(__name__)
 
 # Metrics
 metric_reader = PeriodicExportingMetricReader(
-    OTLPMetricExporter(endpoint=OTEL_ENDPOINT, insecure=True)
+    OTLPMetricExporter(endpoint=OTEL_ENDPOINT, insecure=OTEL_INSECURE)
 )
 meter_provider = MeterProvider(resource=resource, metric_readers=[metric_reader])
 metrics.set_meter_provider(meter_provider)
@@ -58,7 +63,9 @@ processing_time = meter.create_histogram(
 # Logs
 log_provider = LoggerProvider(resource=resource)
 log_provider.add_log_record_processor(
-    BatchLogRecordProcessor(OTLPLogExporter(endpoint=OTEL_ENDPOINT, insecure=True))
+    BatchLogRecordProcessor(
+        OTLPLogExporter(endpoint=OTEL_ENDPOINT, insecure=OTEL_INSECURE)
+    )
 )
 handler = LoggingHandler(level=logging.INFO, logger_provider=log_provider)
 logging.basicConfig(level=logging.INFO, handlers=[handler])
@@ -85,8 +92,6 @@ def index():
 def generate():
     """Generate telemetry: trace, logs, and metrics."""
     with tracer.start_as_current_span("generate_telemetry") as span:
-        _start_time = time.time()
-
         # Add span attributes
         operation_id = random.randint(1000, 9999)
         span.set_attribute("operation.id", operation_id)
@@ -140,7 +145,6 @@ def generate_error():
 def slow_request():
     """Generate a slow request for latency testing."""
     with tracer.start_as_current_span("slow_request") as span:
-        _start_time = time.time()
         duration = random.uniform(1.0, 3.0)
 
         span.set_attribute("duration", duration)

@@ -24,8 +24,10 @@ from ingestion.api.queue import (
 
 logger = logging.getLogger(__name__)
 
-# Default poll interval when queue is empty (seconds)
-DEFAULT_POLL_INTERVAL = 1.0
+# Default poll interval when queue is empty (seconds). Events arrive a few
+# times a day, so a 1s poll was 86k wakeups for nothing; the writer does not
+# signal the reader, so this stays a poll.
+DEFAULT_POLL_INTERVAL = 5.0
 
 # Maximum attempts before marking as failed
 MAX_ATTEMPTS = 3

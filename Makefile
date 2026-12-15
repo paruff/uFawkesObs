@@ -41,9 +41,8 @@ check-env:
 up: check-env
 	docker compose --profile core --profile apps up -d
 
-## up-apps: start the core stack plus demo telemetry generator
-up-apps: check-env
-	docker compose --profile core --profile apps up -d
+## up-apps: alias of `up` (the apps profile is already in the default start)
+up-apps: up
 
 ## up-dora: start the core stack plus DORA metrics (self-contained, SQLite-only)
 up-dora: check-env

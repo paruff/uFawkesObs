@@ -9,6 +9,14 @@ WAIT_CONTEXT="${WAIT_CONTEXT:-host}"
 
 readonly WAIT_TIMEOUT WAIT_INTERVAL CURL_CONNECT_TIMEOUT CURL_MAX_TIME WAIT_CONTEXT
 
+# compose reads .env, so mirror that here: a GRAFANA_PORT set only in .env is
+# still the port Grafana answers on. A shell variable takes precedence, as it
+# does for compose.
+env_file="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.env"
+if [ -z "${GRAFANA_PORT:-}" ] && [ -f "$env_file" ]; then
+  GRAFANA_PORT="$(sed -n 's/^GRAFANA_PORT=//p' "$env_file" | tail -1)"
+fi
+
 validate_positive_integer() {
   local value="$1"
   local variable_name="$2"
@@ -32,7 +40,7 @@ if [[ "${WAIT_CONTEXT}" == "compose" ]]; then
 else
   SERVICES=(
     "Prometheus|http://localhost:9090/-/healthy"
-    "Grafana|http://localhost:3000/api/health"
+    "Grafana|http://localhost:${GRAFANA_PORT:-3000}/api/health"
     "Loki|http://localhost:3100/ready"
     "Tempo|http://localhost:3200/ready"
     "Alloy|http://localhost:12345/-/ready"

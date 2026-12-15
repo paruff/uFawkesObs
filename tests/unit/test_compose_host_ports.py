@@ -36,3 +36,12 @@ def test_host_port_is_env_configurable_with_todays_default(service):
 def test_env_example_documents_every_port_variable():
     for _, var, default in CONFIGURABLE.values():
         assert f"{var}={default}" in ENV_EXAMPLE, var
+
+
+@pytest.mark.unit
+def test_otlp_ingest_binds_loopback_by_default():
+    """Unauthenticated OTLP must not be published on every host interface."""
+    specs = COMPOSE["services"]["otel-collector"]["ports"]
+    for port in ("4317", "4318"):
+        assert f"${{OTLP_BIND_ADDRESS:-127.0.0.1}}:{port}:{port}" in specs, port
+    assert "OTLP_BIND_ADDRESS=127.0.0.1" in ENV_EXAMPLE

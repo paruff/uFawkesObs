@@ -27,13 +27,33 @@ if [[ -x "$root/scripts/shift-left/$tool.sh" ]]; then
   exec "$root/scripts/shift-left/$tool.sh" "$@"
 fi
 
-pinned="$(python3 -c '
-import sys, yaml
-for r in (yaml.safe_load(open(sys.argv[1])) or {}).get("repos") or []:
-    url = str(r.get("repo", ""))
-    if url.lower().rstrip("/").removesuffix(".git").endswith("paruff/ufawkespipe"):
-        print(url, r.get("rev", ""))
-        break
+# The pin is read with awk, not PyYAML: a consumer repo copying this one file
+# should not need an undeclared Python module, and the file is a plain list of
+# repo/rev pairs. `pinned` is "<repo> <rev>".
+pinned="$(awk '
+  {
+    line = $0
+    sub(/#.*/, "", line)
+    gsub(/^[ \t]+|[ \t]+$/, "", line)
+    sub(/^-+[ \t]*/, "", line)
+    pos = index(line, ":")
+    if (pos == 0) next
+    key = substr(line, 1, pos - 1)
+    val = substr(line, pos + 1)
+    gsub(/^[ \t]+|[ \t]+$/, "", key)
+    gsub(/^[ \t]+|[ \t]+$/, "", val)
+    gsub(/[\047"]/, "", val)
+    if (key == "repo") {
+      url = val
+      norm = tolower(val)
+      sub(/\/+$/, "", norm)
+      sub(/\.git$/, "", norm)
+      wanted = (norm ~ /(^|\/)ufawkespipe$/)
+    } else if (key == "rev" && wanted) {
+      print url, val
+      exit
+    }
+  }
 ' "$root/.pre-commit-config.yaml")" || die "cannot read $root/.pre-commit-config.yaml"
 [[ -n "$pinned" ]] || die "no paruff/uFawkesPipe repo in .pre-commit-config.yaml, so there is no pinned rev to run $tool from"
 repo="${pinned% *}"

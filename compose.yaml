@@ -217,8 +217,11 @@ services:
     volumes:
       - ./config/otel/collector.yaml:/etc/otel/collector.yaml:ro
     ports:
-      - "4317:4317" # OTLP gRPC — public: ingest endpoint for other uFawkes planes
-      - "4318:4318" # OTLP HTTP — public: ingest endpoint for other uFawkes planes
+      # Loopback by default: the collector accepts unauthenticated OTLP, so a
+      # published 0.0.0.0 port lets anything on the host network write telemetry.
+      # Set OTLP_BIND_ADDRESS=0.0.0.0 to accept OTLP from other uFawkes planes.
+      - "${OTLP_BIND_ADDRESS:-127.0.0.1}:4317:4317" # OTLP gRPC
+      - "${OTLP_BIND_ADDRESS:-127.0.0.1}:4318:4318" # OTLP HTTP
       - "127.0.0.1:8888:8888" # Collector's own telemetry metrics — scraped internally by Prometheus, no host publication needed (#335)
       - "127.0.0.1:8889:8889" # Prometheus exporter for app metrics — scraped internally by Prometheus, no host publication needed (#335)
     environment:
