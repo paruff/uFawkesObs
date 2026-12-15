@@ -114,6 +114,23 @@ trace storage beyond the host disk capacity.
 
 ---
 
+### Single Shared SQLite Connection (DORA)
+
+**Limitation:** `dora/ingestion/api/queue_sqlite.py` keeps one `aiosqlite`
+connection guarded by one `asyncio.Lock`, so the API, the event worker and the
+compute loop take turns: a long compute query blocks ingestion, and throughput
+is single-digit QPS. The compute loop also loads the raw rows it needs into
+memory for its percentile maths.
+
+**Impact:** Fine at the current rate of a few deployment events a day. Under
+sustained load the lock, not the query, is the bottleneck.
+
+**Workaround:** None needed today. Above roughly 50 QPS, move to a connection
+pool (`aiosqlite` per-task connections) or Postgres; the queue API in
+`queue.py` is already the seam for that swap.
+
+---
+
 ## Operational
 
 ### Directory Permissions Require UID Alignment
