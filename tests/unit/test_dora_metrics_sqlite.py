@@ -167,6 +167,18 @@ class TestFDRT:
 
         assert result == []
 
+    async def test_recovery_pairs_same_service(self):
+        db = await _db()
+        await _insert(db, "deployment", "a", "failure", {"service": "api"}, hours_ago=5)
+        await _insert(
+            db, "deployment", "a", "success", {"service": "worker"}, hours_ago=4
+        )
+        await _insert(db, "deployment", "a", "success", {"service": "api"}, hours_ago=2)
+
+        result = await db.fdrt(window_days=30, team=None)
+
+        assert result == [{"team_id": "a", "p50_fdrt_hours": pytest.approx(3.0)}]
+
 
 class TestChangeFailureRate:
     async def test_computes_ratio(self):

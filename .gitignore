@@ -92,3 +92,6 @@ graphify-out/
 
 # Discord webhook for the native alertmanager discord_configs recipe (secret)
 config/alertmanager/discord_webhook_url
+
+# Secret-detection validator artifact (may contain credential metadata)
+.agents/logs/secret-detection.json

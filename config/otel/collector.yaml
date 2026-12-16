@@ -230,6 +230,20 @@ processors:
           - "openllmetry\\..*"
           - "ai\\..*"
 
+  # Keep AI metrics out of the default metrics pipeline: they have their own
+  # pipeline that adds ai.* attributes. Exporting them from both double counts
+  # every token/latency series.
+  filter/non-ai:
+    error_mode: ignore
+    metrics:
+      exclude:
+        match_type: regexp
+        metric_names:
+          - "gen_ai\\..*"
+          - "llm\\..*"
+          - "openllmetry\\..*"
+          - "ai\\..*"
+
   attributes/ai:
     actions:
       - key: ai.environment
@@ -276,7 +290,7 @@ service:
   pipelines:
     metrics:
       receivers: [otlp]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter, filter/non-ai, batch]
       exporters: [prometheus, debug]
 
     traces:

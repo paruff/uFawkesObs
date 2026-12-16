@@ -396,3 +396,13 @@ class TestSSHPinnedHostKey:
             assert "refusing to trust an unverified host key" in joined or (
                 "Missing DEPLOY_HOST_KEY" in joined
             ), f"job {name} has no hard failure when DEPLOY_HOST_KEY is unset"
+
+
+def test_workflows_do_not_cancel_in_progress_acceptance_or_deploy() -> None:
+    """A newer docs-only merge must not cancel an older run whose result still
+    gates reconciliation of a config change."""
+    for name in ("ci-acceptance-full.yml", "deploy.yml"):
+        workflow = yaml.safe_load(
+            (PROJECT_ROOT / ".github" / "workflows" / name).read_text()
+        )
+        assert workflow["concurrency"]["cancel-in-progress"] is False, name

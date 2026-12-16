@@ -15,6 +15,7 @@ _DEPLOYMENT_KEY = (
     "environment",
     "commit_sha",
     "status",
+    "pipeline_url",
 )
 
 
@@ -28,7 +29,9 @@ def payload_hash(payload: dict) -> str:
     (scripts/send-dora-deployment-event.sh runs ``date -u`` per invocation),
     so a retried deploy job always produced a new hash and the dedupe never
     fired for the one client this exists for (AF-02). Optional fields such as
-    first_commit_at/pr_merged_at stay out for the same reason.
+    first_commit_at/pr_merged_at stay out for the same reason. ``pipeline_url``
+    is included: it identifies the deployment run, so a retry of the same run
+    still dedupes while a separate run for the same commit does not.
     """
     if payload.get("event_type") == "deployment":
         payload = {k: payload.get(k) for k in _DEPLOYMENT_KEY}

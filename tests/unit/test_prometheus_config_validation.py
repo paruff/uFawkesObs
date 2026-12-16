@@ -485,6 +485,23 @@ class TestPrometheusAIRules:
                 return
         pytest.fail("Recording rules group not found")
 
+    def test_ai_recording_rules_do_not_mask_absence_with_vector_zero(
+        self, project_root
+    ):
+        """absent() guards can only fire when the series disappears."""
+        rules, _ = self._load_ai_rules(project_root)
+        for group in rules["groups"]:
+            if group["name"] == "ai_capability_recording_rules":
+                for rule in group["rules"]:
+                    if rule["record"] == "ai:suggestion_acceptance_rate:ratio":
+                        continue
+                    assert "or vector(0)" not in rule["expr"], (
+                        f"{rule['record']} keeps a fallback series, making its "
+                        "absent() alert dead"
+                    )
+                return
+        pytest.fail("Recording rules group not found")
+
     def test_ai_alert_rules_exist(self, project_root):
         """Test that all required alert rules are defined."""
         rules, _ = self._load_ai_rules(project_root)

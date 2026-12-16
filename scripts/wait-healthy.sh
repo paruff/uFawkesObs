@@ -94,14 +94,12 @@ main() {
       name="${service%%|*}"
       url="${service#*|}"
 
-      if service_is_marked_ready "${name}"; then
-        continue
-      fi
-
       service_now_ready=false
       if is_service_ready "${url}"; then
-        SERVICE_READY_NAMES="${SERVICE_READY_NAMES} ${name}"
-        service_now_ready=true
+        if ! service_is_marked_ready "${name}"; then
+          SERVICE_READY_NAMES="${SERVICE_READY_NAMES} ${name}"
+          service_now_ready=true
+        fi
       else
         all_ready=false
       fi
@@ -133,7 +131,8 @@ main() {
       echo "========================================"
       for service in "${SERVICES[@]}"; do
         name="${service%%|*}"
-        if ! service_is_marked_ready "${name}"; then
+        url="${service#*|}"
+        if ! is_service_ready "${url}"; then
           echo "❌ ${name} not healthy (${elapsed}s)"
         fi
       done

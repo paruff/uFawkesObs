@@ -49,7 +49,7 @@ def cfr_host(tmp_path: Path):
         host.server.shutdown()
 
 
-@given("a deploy host running a candidate ahead of deploy-latest-good")
+@given("a deploy host running the latest release with a deploy-previous-good tag")
 def deploy_host(cfr_host: _Host) -> None:
     (cfr_host.repo / "scripts").mkdir(parents=True)
     cfr_host.bin.mkdir()
@@ -65,10 +65,11 @@ def deploy_host(cfr_host: _Host) -> None:
     (cfr_host.repo / "f").write_text("good")
     cfr_host.git("add", "-A")
     cfr_host.git("commit", "-qm", "good")
-    cfr_host.git("tag", "deploy-latest-good")
+    cfr_host.git("tag", "deploy-previous-good")
     cfr_host.good = cfr_host.git("rev-parse", "HEAD")
     (cfr_host.repo / "f").write_text("bad")
     cfr_host.git("commit", "-qam", "candidate")
+    cfr_host.git("tag", "deploy-latest-good")
     cfr_host.candidate = cfr_host.git("rev-parse", "HEAD")
 
 
@@ -126,7 +127,7 @@ def run_check(cfr_host: _Host) -> None:
         )
 
 
-@then("the host should be on deploy-latest-good")
+@then("the host should be on deploy-previous-good")
 def on_good(cfr_host: _Host) -> None:
     assert cfr_host.git("rev-parse", "HEAD") == cfr_host.good
 

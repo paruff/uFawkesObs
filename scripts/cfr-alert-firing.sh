@@ -6,7 +6,7 @@
 set -euo pipefail
 
 url="${1:-http://localhost:9090}"
-query='ALERTS{alertname="DORACFRRegressionRollback",alertstate="firing"}'
+query='ALERTS{alertname="DORACFRRegressionRollback",alertstate="firing",team_id="paruff/uFawkesObs"}'
 
 curl -fsS --max-time 10 --get --data-urlencode "query=${query}" \
   "${url}/api/v1/query" \

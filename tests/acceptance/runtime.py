@@ -44,6 +44,7 @@ SERVICE_HEALTH_URLS: dict[str, str] = {
     "prometheus": "http://localhost:9090/-/healthy",
     "alertmanager": "http://localhost:9093/-/healthy",
     "loki": "http://localhost:3100/ready",
+    "tempo": "http://localhost:3200/ready",
     "alloy": "http://localhost:12345/-/ready",
     "grafana": "http://localhost:3000/api/health",
     "otel-collector": "http://localhost:8888/metrics",
@@ -669,8 +670,8 @@ class ObservabilityStack:
     def wait_for_healthy(self, timeout: int = HEALTH_CHECK_TIMEOUT) -> StackHealth:
         """Wait for all configured services to be healthy.
 
-        Checks health endpoints for services that have them, and falls back
-        to checking if the container is running for services without HTTP health.
+        Every configured service has an HTTP health endpoint; a running
+        container whose endpoint is failing is not healthy.
         """
         start = time.time()
         results: list[ServiceHealth] = []
@@ -691,22 +692,6 @@ class ObservabilityStack:
                         break
                 except requests.RequestException as e:
                     error = str(e)
-
-                # For services without health endpoints, check docker compose ps
-                if not healthy:
-                    try:
-                        out = subprocess.run(
-                            self._compose_cmd()
-                            + ["ps", "--format", "{{.Status}}", service],
-                            cwd=self.compose_dir,
-                            capture_output=True,
-                            text=True,
-                            timeout=10,
-                        )
-                        if "Up" in out.stdout:
-                            healthy = True
-                    except subprocess.TimeoutExpired:
-                        pass
 
                 time.sleep(HEALTH_CHECK_INTERVAL)
 

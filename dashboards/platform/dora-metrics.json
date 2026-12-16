@@ -64,7 +64,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Successful production deployments per 30 days.\n\nRepository alert thresholds are used for operational guidance; the retired four-tier DORA band framing is not used in this dashboard.",
+      "description": "Successful production deployments per week.\n\nRepository alert thresholds are used for operational guidance; the retired four-tier DORA band framing is not used in this dashboard.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -126,7 +126,7 @@
           },
           "expr": "dora:deployment_frequency:rate30d",
           "instant": true,
-          "legendFormat": "Deployments / 30d",
+          "legendFormat": "Deployments / week",
           "refId": "A"
         }
       ],
@@ -432,81 +432,6 @@
       "type": "stat"
     },
     {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "description": "Percentage of deployments that are unplanned work to fix a user-facing bug or production incident, outside the planned release train (5th DORA metric).\n\nRepository alert thresholds are used for operational guidance; the retired four-tier DORA band framing is not used in this dashboard.",
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 1,
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 0.05
-              },
-              {
-                "color": "orange",
-                "value": 0.1
-              },
-              {
-                "color": "red",
-                "value": 0.2
-              }
-            ]
-          },
-          "unit": "percentunit"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 6,
-        "w": 4,
-        "x": 16,
-        "y": 1
-      },
-      "id": 5,
-      "options": {
-        "colorMode": "background",
-        "graphMode": "area",
-        "justifyMode": "center",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "value_and_name"
-      },
-      "pluginVersion": "12.3.7",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "dora:rework_rate:ratio",
-          "instant": true,
-          "legendFormat": "Rework Rate",
-          "refId": "A"
-        }
-      ],
-      "title": "Rework Rate",
-      "type": "stat"
-    },
-    {
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -524,7 +449,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Deployment frequency trend over the selected time range. Shows successful production deployments per 30-day rolling window.",
+      "description": "Deployment frequency trend over the selected time range. Shows successful production deployments per week over a 30-day rolling window.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -534,7 +459,7 @@
             "axisBorderShow": false,
             "axisCenteredZero": false,
             "axisColorMode": "text",
-            "axisLabel": "Deployments / 30d",
+            "axisLabel": "Deployments / week",
             "axisPlacement": "auto",
             "barAlignment": 0,
             "drawStyle": "line",
