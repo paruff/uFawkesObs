@@ -619,14 +619,10 @@ jobs:
             cd "${REPO_DIR}"
             # Port checks cannot prove telemetry reaches storage; send one
             # trace, log and metric before promoting the candidate.
-            if command -v python3 > /dev/null 2>&1; then
-              if ! python3 tests/smoke/smoke_telemetry.py; then
-                DORA_SERVICE="ufawkesobs" DORA_ENVIRONMENT="production" DORA_STATUS="failed" \
-                  DORA_COMMIT_SHA="$(git rev-parse HEAD)" ./scripts/send-dora-deployment-event.sh
-                exit 1
-              fi
-            else
-              echo "::warning::python3 not found on deploy host; skipping telemetry smoke check"
+            if ! ./scripts/smoke-telemetry.sh; then
+              DORA_SERVICE="ufawkesobs" DORA_ENVIRONMENT="production" DORA_STATUS="failed" \
+                DORA_COMMIT_SHA="$(git rev-parse HEAD)" ./scripts/send-dora-deployment-event.sh
+              exit 1
             fi
             DORA_SERVICE="ufawkesobs" DORA_ENVIRONMENT="production" DORA_STATUS="success" \
               DORA_COMMIT_SHA="$(git rev-parse HEAD)" ./scripts/send-dora-deployment-event.sh
@@ -811,10 +807,13 @@ jobs:
 
           ./scripts/wait-healthy.sh
 
-          if command -v python3 > /dev/null 2>&1; then
+          # Older deploy-latest-good tags may predate scripts/smoke-telemetry.sh.
+          if [ -x ./scripts/smoke-telemetry.sh ]; then
+            ./scripts/smoke-telemetry.sh
+          elif command -v python3 > /dev/null 2>&1; then
             python3 tests/smoke/smoke_telemetry.py
           else
-            echo "::warning::python3 not found on deploy host; skipping telemetry smoke check"
+            echo "::warning::no telemetry smoke script on this revision and python3 not found; skipping telemetry smoke check"
           fi
 
           # Recovery deploy — pairs with the "failed" event sent when the

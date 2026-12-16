@@ -210,6 +210,15 @@ class TestTagBasedDeployRollback:
         assert "git checkout" in joined
         assert "docker compose --profile core up -d" in joined
 
+    def test_rollback_runs_telemetry_smoke_with_legacy_fallback(
+        self, deploy_workflow: dict[str, Any]
+    ) -> None:
+        joined = "\n".join(
+            str(step) for step in deploy_workflow["jobs"]["rollback"]["steps"]
+        )
+        assert "./scripts/smoke-telemetry.sh" in joined
+        assert "python3 tests/smoke/smoke_telemetry.py" in joined
+
     def test_rollback_never_pushes_git_state(
         self, deploy_workflow: dict[str, Any]
     ) -> None:
@@ -265,6 +274,15 @@ class TestPostDeployVerify:
         joined = "\n".join(str(step) for step in steps)
         assert "wait-healthy.sh" in joined
         assert "localhost:8888" in joined
+
+    def test_verify_uses_telemetry_smoke_wrapper(
+        self, deploy_workflow: dict[str, Any]
+    ) -> None:
+        joined = "\n".join(
+            str(step) for step in deploy_workflow["jobs"]["post-deploy-verify"]["steps"]
+        )
+        assert "./scripts/smoke-telemetry.sh" in joined
+        assert "skipping telemetry smoke check" not in joined
 
 
 class TestDrillPathClassification:

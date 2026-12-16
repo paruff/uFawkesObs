@@ -216,7 +216,7 @@ classify() {
   esac
 
   for entry in "${SHAPED_PATTERNS[@]}"; do
-    if printf '%s' "$body" | LC_ALL=C grep -qE -e "${entry#*|}"; then
+    if LC_ALL=C grep -qE -e "${entry#*|}" <<< "$body"; then
       hid="${entry%%|*}"
       break
     fi
@@ -225,14 +225,14 @@ classify() {
   if [ -z "$hid" ]; then
     # No shaped pattern fired, so this is the assignment form. Its keyword alone
     # is too weak, so the value has to earn the finding.
-    if printf '%s' "$body" | LC_ALL=C grep -qiE -e "$PLACEHOLDER_SUBSTR"; then return 1; fi
-    if printf '%s' "$body" | LC_ALL=C grep -qiE -e "$REFERENCE_RE"; then return 1; fi
+    if LC_ALL=C grep -qiE -e "$PLACEHOLDER_SUBSTR" <<< "$body"; then return 1; fi
+    if LC_ALL=C grep -qiE -e "$REFERENCE_RE" <<< "$body"; then return 1; fi
     hval="$(printf '%s' "$body" | tr '[:upper:]' '[:lower:]' \
       | grep -oE "${LC_KEYWORDS}[\"']?[[:space:]]*[:=][[:space:]]*[\"']?${ASSIGN_VALUE}" \
       | head -1 \
       | sed -E "s/^${LC_KEYWORDS}[\"']?[[:space:]]*[:=][[:space:]]*[\"']?//")"
     [ -n "$hval" ] || return 1
-    if printf '%s' "$hval" | LC_ALL=C grep -qiE -e "$PLACEHOLDER_RE"; then return 1; fi
+    if LC_ALL=C grep -qiE -e "$PLACEHOLDER_RE" <<< "$hval"; then return 1; fi
     hid=assigned_credential
   fi
 
