@@ -245,6 +245,11 @@ class TestAuditFindings:
         assert payload_hash(a) == payload_hash(
             {**a, "deployed_at": "2026-07-01T09:00:00Z"}
         )
+        # A different pipeline run is a different deployment even when it
+        # deploys the same commit and environment.
+        assert payload_hash(a) != payload_hash(
+            {**a, "pipeline_url": "https://ci.example.com/run/2"}
+        )
 
 
 class TestDeploymentIntent:

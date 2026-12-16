@@ -18,7 +18,9 @@ permissions:
 
 concurrency:
   group: gitops-reconciliation-${{ github.ref }}
-  cancel-in-progress: true
+  # false: a docs-only merge must not cancel an older deploy that still has to
+  # reconcile a config change (same reason as ci-acceptance-full.yml).
+  cancel-in-progress: false
 
 # Deploy only when the triggering acceptance-full workflow passed
 jobs:
@@ -299,10 +301,7 @@ jobs:
             exit 1
           fi
 
-          if ./scripts/wait-healthy.sh; then
-            DORA_SERVICE="ufawkesobs" DORA_ENVIRONMENT="production" DORA_STATUS="success" \
-              DORA_COMMIT_SHA="$(git rev-parse HEAD)" ./scripts/send-dora-deployment-event.sh
-          else
+          if ! ./scripts/wait-healthy.sh; then
             DORA_SERVICE="ufawkesobs" DORA_ENVIRONMENT="production" DORA_STATUS="failed" \
               DORA_COMMIT_SHA="$(git rev-parse HEAD)" ./scripts/send-dora-deployment-event.sh
             exit 1
@@ -472,17 +471,14 @@ jobs:
           # Synology DSM's BusyBox-based shell doesn't ship it), and this
           # is the exact, only thing that target needs from it.
           ./scripts/check-env.sh
-          docker compose --profile core up -d
+          docker compose --profile core up -d --force-recreate
 
           if [ ! -x ./scripts/wait-healthy.sh ]; then
             echo "Missing executable script: ./scripts/wait-healthy.sh"
             exit 1
           fi
 
-          if ./scripts/wait-healthy.sh; then
-            DORA_SERVICE="ufawkesobs" DORA_ENVIRONMENT="production" DORA_STATUS="success" \
-              DORA_COMMIT_SHA="$(git rev-parse HEAD)" ./scripts/send-dora-deployment-event.sh
-          else
+          if ! ./scripts/wait-healthy.sh; then
             DORA_SERVICE="ufawkesobs" DORA_ENVIRONMENT="production" DORA_STATUS="failed" \
               DORA_COMMIT_SHA="$(git rev-parse HEAD)" ./scripts/send-dora-deployment-event.sh
             exit 1
@@ -601,8 +597,6 @@ jobs:
             if [ -x "${REPO_DIR}/scripts/wait-healthy.sh" ]; then
               cd "${REPO_DIR}"
               if ! ./scripts/wait-healthy.sh; then
-                # Failed candidate — pairs with the "success" recovery event
-                # rollback sends once it restores deploy-latest-good (#267).
                 DORA_SERVICE="ufawkesobs" DORA_ENVIRONMENT="production" DORA_STATUS="failed" \
                   DORA_COMMIT_SHA="$(git rev-parse HEAD)" ./scripts/send-dora-deployment-event.sh
                 exit 1
@@ -622,6 +616,16 @@ jobs:
                 echo "✅ $(echo $ep | sed 's|http://localhost:[0-9]*/||')"
               done
             fi
+            cd "${REPO_DIR}"
+            # Port checks cannot prove telemetry reaches storage; send one
+            # trace, log and metric before promoting the candidate.
+            if ! ./scripts/smoke-telemetry.sh; then
+              DORA_SERVICE="ufawkesobs" DORA_ENVIRONMENT="production" DORA_STATUS="failed" \
+                DORA_COMMIT_SHA="$(git rev-parse HEAD)" ./scripts/send-dora-deployment-event.sh
+              exit 1
+            fi
+            DORA_SERVICE="ufawkesobs" DORA_ENVIRONMENT="production" DORA_STATUS="success" \
+              DORA_COMMIT_SHA="$(git rev-parse HEAD)" ./scripts/send-dora-deployment-event.sh
           REMOTE
           echo "health_result=passed" >> "$GITHUB_OUTPUT"
           echo "✅ Post-deployment verification passed"
@@ -637,6 +641,13 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          # Preserve the release that was known good before this promotion so
+          # CFR rollback has a target that differs from the just-promoted one.
+          git fetch --tags --force origin
+          if git rev-parse -q --verify refs/tags/deploy-latest-good > /dev/null; then
+            git tag -f deploy-previous-good "$(git rev-parse 'deploy-latest-good^{commit}')"
+            git push origin deploy-previous-good --force
+          fi
           git tag -f deploy-latest-good "${DEPLOY_TAG}"
           git push origin deploy-latest-good --force
 
@@ -652,8 +663,16 @@ jobs:
   # #182).
   rollback:
     name: "🔄 Rollback"
-    needs: post-deploy-verify
-    if: failure() && needs.post-deploy-verify.result == 'failure'
+    needs:
+      - deploy-config-reload
+      - deploy-compose-restart
+      - post-deploy-verify
+    if: |
+      failure() && (
+        needs.deploy-config-reload.result == 'failure' ||
+        needs.deploy-compose-restart.result == 'failure' ||
+        needs.post-deploy-verify.result == 'failure'
+      )
     runs-on: [self-hosted, synology]
     permissions:
       contents: read
@@ -770,7 +789,7 @@ jobs:
             echo "::error::Cannot roll back: tag deploy-latest-good does not exist."
             echo "No deploy has been verified yet, so there is no known-good revision to return to."
             echo "Recover manually on the host: check out the last revision known healthy,"
-            echo "run './scripts/check-env.sh && docker compose --profile core up -d',"
+            echo "run './scripts/check-env.sh && docker compose --profile core up -d --force-recreate',"
             echo "then create the deploy-latest-good tag at that revision"
             echo "and publish it to origin. See docs/ROLLBACK_DRILL.md and issue #323."
             exit 1
@@ -779,7 +798,7 @@ jobs:
           git checkout --detach deploy-latest-good
 
           ./scripts/check-env.sh
-          docker compose --profile core up -d
+          docker compose --profile core up -d --force-recreate
 
           if [ ! -x ./scripts/wait-healthy.sh ]; then
             echo "Missing executable script: ./scripts/wait-healthy.sh"
@@ -788,9 +807,17 @@ jobs:
 
           ./scripts/wait-healthy.sh
 
-          # Recovery deploy — pairs with the "failed" event sent when
-          # post-deploy-verify rejected the candidate, closing the gap FDRT
-          # measures (#267).
+          # Older deploy-latest-good tags may predate scripts/smoke-telemetry.sh.
+          if [ -x ./scripts/smoke-telemetry.sh ]; then
+            ./scripts/smoke-telemetry.sh
+          elif command -v python3 > /dev/null 2>&1; then
+            python3 tests/smoke/smoke_telemetry.py
+          else
+            echo "::warning::no telemetry smoke script on this revision and python3 not found; skipping telemetry smoke check"
+          fi
+
+          # Recovery deploy — pairs with the "failed" event sent when the
+          # candidate failed and closes the gap FDRT measures (#267).
           DORA_SERVICE="ufawkesobs" DORA_ENVIRONMENT="production" DORA_STATUS="success" \
             DORA_COMMIT_SHA="$(git rev-parse HEAD)" ./scripts/send-dora-deployment-event.sh
           REMOTE

@@ -210,7 +210,6 @@
 
 groups:
   # AI capability recording rules
-  # All rules use or vector(0) to prevent absent() gaps
   - name: ai_capability_recording_rules
     interval: 60s
     rules:
@@ -221,7 +220,6 @@ groups:
             sum(rate(app_metrics_gen_ai_client_operation_duration_seconds_bucket[5m]))
               by (le)
           )
-          or vector(0)
 
       # P50 LLM response time
       - record: ai:llm_request_latency_p50:seconds
@@ -230,13 +228,11 @@ groups:
             sum(rate(app_metrics_gen_ai_client_operation_duration_seconds_bucket[5m]))
               by (le)
           )
-          or vector(0)
 
       # Token usage rate (tokens per minute)
       - record: ai:token_usage_rate:per_minute
         expr: |
           sum(rate(app_metrics_gen_ai_client_token_usage_sum[5m])) * 60
-          or vector(0)
 
       # Suggestion acceptance rate — placeholder until AI SDK emits acceptance metrics
       # Will be replaced with: sum(rate(gen_ai_suggestion_accepted_total[5m]))

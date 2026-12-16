@@ -13,7 +13,9 @@ permissions:
 
 concurrency:
   group: acceptance-full-${{ github.ref }}
-  cancel-in-progress: true
+  # false: a docs-only merge must not cancel an older acceptance run whose
+  # result still has to gate deployment of a config change.
+  cancel-in-progress: false
 
 jobs:
   acceptance-full:

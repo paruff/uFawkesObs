@@ -387,13 +387,15 @@ groups:
 
       # Rollback trigger (#502). dora_cfr_ratio is a 0-1 ratio. Fires only when
       # CFR is above 30% AND 10 points over the 30-day baseline, so a
-      # perpetually noisy team does not trigger rollbacks. The `action` label
-      # marks it for .github/workflows/cfr-rollback.yml, which polls it.
+      # perpetually noisy team does not trigger rollbacks. Scoped to this
+      # repository: another ingested repo's regression must not roll back this
+      # host. The `action` label marks it for .github/workflows/cfr-rollback.yml,
+      # which polls it.
       - alert: DORACFRRegressionRollback
         expr: |
-          dora_cfr_ratio > 0.30
+          dora_cfr_ratio{team_id="paruff/uFawkesObs"} > 0.30
           and
-          dora_cfr_ratio > (avg_over_time(dora_cfr_ratio[30d]) + 0.10)
+          dora_cfr_ratio{team_id="paruff/uFawkesObs"} > (avg_over_time(dora_cfr_ratio{team_id="paruff/uFawkesObs"}[30d]) + 0.10)
         for: 15m
         labels:
           severity: critical
@@ -404,7 +406,7 @@ groups:
           description: |
             {{ $labels.team_id }} CFR at {{ $value | humanizePercentage }},
             more than 10 points above its 30-day average. Rolls the host back
-            to deploy-latest-good when CFR_AUTO_ROLLBACK_ENABLED is "true".
+            to deploy-previous-good when CFR_AUTO_ROLLBACK_ENABLED is "true".
           runbook_url: "https://github.com/paruff/uFawkesObs/blob/main/docs/runbooks/dora.md#cfr-rollback"
 
       - alert: DORACFRRegressionRollbackAbsent

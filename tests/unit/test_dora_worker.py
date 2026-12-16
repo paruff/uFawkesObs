@@ -189,6 +189,23 @@ class TestProcessEvent:
             mock_fail.assert_awaited_once_with(1, max_attempts=MAX_ATTEMPTS)
 
     @pytest.mark.asyncio
+    async def test_mark_failed_error_does_not_escape(self, deployment_event):
+        """A queue error while recording failure must not kill the worker loop."""
+        with (
+            patch(
+                "dora.ingestion.processor.worker.record_processed_event",
+                side_effect=ValueError("DB error"),
+            ),
+            patch(
+                "dora.ingestion.processor.worker.mark_failed",
+                new_callable=AsyncMock,
+                side_effect=OSError("queue gone"),
+            ),
+        ):
+            result = await process_event(deployment_event)
+        assert result is False
+
+    @pytest.mark.asyncio
     async def test_incident_opened_maps_to_unknown(self):
         """Incident 'opened' status maps to outcome 'unknown'."""
         event = {

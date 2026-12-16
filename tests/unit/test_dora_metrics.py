@@ -118,7 +118,7 @@ class TestMergeTeamResults:
     def test_single_team_all_metrics(self):
         """All five metrics for one team are merged into one record."""
         df = [{"team_id": "org/repo", "deploys_per_week": 10.0}]
-        lt = [{"team_id": "org/repo", "p50": 2.5, "p95": 12.0, "proxy_used": False}]
+        lt = [{"team_id": "org/repo", "p50": 2.5, "p95": 12.0, "proxy_metrics": False}]
         fdrt_res = [{"team_id": "org/repo", "p50_fdrt_hours": 0.5}]
         cfr = [{"team_id": "org/repo", "cfr": 0.05}]
         rr = [{"team_id": "org/repo", "rework_pct": 0.02}]
@@ -137,8 +137,8 @@ class TestMergeTeamResults:
         assert r["proxy_metrics"] is False
 
     def test_proxy_flag_propagated(self):
-        """When proxy_used is True, proxy_metrics should be True."""
-        lt = [{"team_id": "org/repo", "p50": 3.0, "p95": 10.0, "proxy_used": True}]
+        """When proxy_metrics is True, proxy_metrics should be True."""
+        lt = [{"team_id": "org/repo", "p50": 3.0, "p95": 10.0, "proxy_metrics": True}]
         results = _merge_team_results([], lt, [], [], [])
         assert len(results) == 1
         assert results[0]["proxy_metrics"] is True
@@ -182,7 +182,7 @@ class TestMergeTeamResults:
     def test_dora_tiers_added(self):
         """Every merged record should have per-metric dora_tier fields."""
         df = [{"team_id": "org/repo", "deploys_per_week": 10.0}]
-        lt = [{"team_id": "org/repo", "p50": 0.5, "p95": 1.0, "proxy_used": False}]
+        lt = [{"team_id": "org/repo", "p50": 0.5, "p95": 1.0, "proxy_metrics": False}]
         fdrt_res = [{"team_id": "org/repo", "p50_fdrt_hours": 0.3}]
         cfr = [{"team_id": "org/repo", "cfr": 0.02}]
         rr = [{"team_id": "org/repo", "rework_pct": 0.01}]

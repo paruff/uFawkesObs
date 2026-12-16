@@ -188,7 +188,9 @@ fi
 # are chunked so a large tree cannot blow past ARG_MAX.
 # ---------------------------------------------------------------------------
 declare -a FINDINGS=()
-declare -A INVENTORY=()
+# Bash 3.2 (macOS /bin/bash) has no associative arrays. Fixed counters in
+# keyword order: token password secret api_key bearer jwt.
+declare -a INVENTORY=(0 0 0 0 0 0)
 
 # Only the REGEX half of each entry may go in here. Joining the whole
 # 'id|regex' entry makes the pattern table match its own identifiers
@@ -214,7 +216,7 @@ classify() {
   esac
 
   for entry in "${SHAPED_PATTERNS[@]}"; do
-    if printf '%s' "$body" | LC_ALL=C grep -qE -e "${entry#*|}"; then
+    if LC_ALL=C grep -qE -e "${entry#*|}" <<< "$body"; then
       hid="${entry%%|*}"
       break
     fi
@@ -223,14 +225,14 @@ classify() {
   if [ -z "$hid" ]; then
     # No shaped pattern fired, so this is the assignment form. Its keyword alone
     # is too weak, so the value has to earn the finding.
-    if printf '%s' "$body" | LC_ALL=C grep -qiE -e "$PLACEHOLDER_SUBSTR"; then return 1; fi
-    if printf '%s' "$body" | LC_ALL=C grep -qiE -e "$REFERENCE_RE"; then return 1; fi
+    if LC_ALL=C grep -qiE -e "$PLACEHOLDER_SUBSTR" <<< "$body"; then return 1; fi
+    if LC_ALL=C grep -qiE -e "$REFERENCE_RE" <<< "$body"; then return 1; fi
     hval="$(printf '%s' "$body" | tr '[:upper:]' '[:lower:]' \
       | grep -oE "${LC_KEYWORDS}[\"']?[[:space:]]*[:=][[:space:]]*[\"']?${ASSIGN_VALUE}" \
       | head -1 \
       | sed -E "s/^${LC_KEYWORDS}[\"']?[[:space:]]*[:=][[:space:]]*[\"']?//")"
     [ -n "$hval" ] || return 1
-    if printf '%s' "$hval" | LC_ALL=C grep -qiE -e "$PLACEHOLDER_RE"; then return 1; fi
+    if LC_ALL=C grep -qiE -e "$PLACEHOLDER_RE" <<< "$hval"; then return 1; fi
     hid=assigned_credential
   fi
 
@@ -249,7 +251,8 @@ scan_chunk() {
     hbody="${rest#*:*}"
     hid="$(classify "$hbody" || true)"
     [ -n "$hid" ] || continue
-    FINDINGS+=("${hid}|${hfile}|${hline}|$(printf '%s' "$hbody" | sed 's/^[[:space:]]*//' | cut -c1-120)")
+    # Never store the matched line: it contains the credential.
+    FINDINGS+=("${hid}|${hfile}|${hline}")
   done < <(
     {
       LC_ALL=C grep -nHE -e "$SHAPED_ONLY_RE" "${files[@]}" 2> /dev/null || true
@@ -261,12 +264,12 @@ scan_chunk() {
   local k1 k2 k3 k4 k5 k6
   while read -r k1 k2 k3 k4 k5 k6; do
     [ -n "${k1:-}${k2:-}${k3:-}${k4:-}${k5:-}${k6:-}" ] || continue
-    if [ "${k1:-0}" -gt 0 ]; then INVENTORY[token]=$((${INVENTORY[token]:-0} + k1)); fi
-    if [ "${k2:-0}" -gt 0 ]; then INVENTORY[password]=$((${INVENTORY[password]:-0} + k2)); fi
-    if [ "${k3:-0}" -gt 0 ]; then INVENTORY[secret]=$((${INVENTORY[secret]:-0} + k3)); fi
-    if [ "${k4:-0}" -gt 0 ]; then INVENTORY[api_key]=$((${INVENTORY[api_key]:-0} + k4)); fi
-    if [ "${k5:-0}" -gt 0 ]; then INVENTORY[bearer]=$((${INVENTORY[bearer]:-0} + k5)); fi
-    if [ "${k6:-0}" -gt 0 ]; then INVENTORY[jwt]=$((${INVENTORY[jwt]:-0} + k6)); fi
+    INVENTORY[0]=$((${INVENTORY[0]:-0} + ${k1:-0}))
+    INVENTORY[1]=$((${INVENTORY[1]:-0} + ${k2:-0}))
+    INVENTORY[2]=$((${INVENTORY[2]:-0} + ${k3:-0}))
+    INVENTORY[3]=$((${INVENTORY[3]:-0} + ${k4:-0}))
+    INVENTORY[4]=$((${INVENTORY[4]:-0} + ${k5:-0}))
+    INVENTORY[5]=$((${INVENTORY[5]:-0} + ${k6:-0}))
   done < <(LC_ALL=C awk '
     { lt = tolower($0)
       if (lt !~ /token|password|secret|api_key|bearer|jwt/) next
@@ -286,6 +289,14 @@ for f in "${scannable[@]}"; do
 done
 if [ "${#CHUNK[@]}" -gt 0 ]; then scan_chunk "${CHUNK[@]}"; fi
 
+inventory_has_any() {
+  local n
+  for n in "${INVENTORY[@]}"; do
+    if [ "$n" -gt 0 ]; then return 0; fi
+  done
+  return 1
+}
+
 # ---------------------------------------------------------------------------
 # Report
 # ---------------------------------------------------------------------------
@@ -303,11 +314,8 @@ if [ "$QUIET" -eq 0 ]; then
       id="${item%%|*}"
       rest="${item#*|}"
       file="${rest%%|*}"
-      rest2="${rest#*|}"
-      lineno="${rest2%%|*}"
-      snippet="${rest2#*|}"
+      lineno="${rest#*|}"
       echo "  [${id}] ${file}:${lineno}"
-      echo "      ${snippet}"
       if [ -n "${GITHUB_ACTIONS:-}" ]; then
         echo "::error file=${file},line=${lineno}::secret-detection: ${id}"
       fi
@@ -319,13 +327,15 @@ if [ "$QUIET" -eq 0 ]; then
     echo "  status:  PASS — no credential-shaped findings"
   fi
 
-  if [ "${#INVENTORY[@]}" -gt 0 ]; then
+  if inventory_has_any; then
     echo
     echo "  inventory (non-blocking keyword occurrences, not findings):"
+    inv_i=0
     for kw in token password secret api_key bearer jwt; do
-      if [ -n "${INVENTORY["$kw"]:-}" ]; then
-        printf '    %-10s %s\n' "$kw" "${INVENTORY[$kw]}"
+      if [ "${INVENTORY[$inv_i]:-0}" -gt 0 ]; then
+        printf '    %-10s %s\n' "$kw" "${INVENTORY[$inv_i]}"
       fi
+      inv_i=$((inv_i + 1))
     done
     echo "    ^ these are secret *type* keywords, not detections. They do not"
     echo "      affect the exit code by design; see the script's design note."
@@ -349,12 +359,14 @@ if [ "$WRITE_JSON" -eq 1 ]; then
     printf '  "artifacts_verified": { "status": "not_run_by_this_validator", "reason": "integrity.json is produced by secret-detection/integrity, not here" },\n'
     printf '  "inventory": {'
     first=1
+    inv_i=0
     for kw in token password secret api_key bearer jwt; do
-      if [ -n "${INVENTORY["$kw"]:-}" ]; then
+      if [ "${INVENTORY[$inv_i]:-0}" -gt 0 ]; then
         [ $first -eq 1 ] || printf ','
         first=0
-        printf ' "%s": %s' "$kw" "${INVENTORY[$kw]}"
+        printf ' "%s": %s' "$kw" "${INVENTORY[$inv_i]}"
       fi
+      inv_i=$((inv_i + 1))
     done
     printf ' },\n'
     printf '  "issues": ['
@@ -367,11 +379,8 @@ if [ "$WRITE_JSON" -eq 1 ]; then
         id="${item%%|*}"
         rest="${item#*|}"
         file="${rest%%|*}"
-        rest2="${rest#*|}"
-        lineno="${rest2%%|*}"
-        snippet="${rest2#*|}"
-        esc_snippet="${snippet//\\/\\\\}"
-        esc_snippet="${esc_snippet//\"/\\\"}"
+        lineno="${rest#*|}"
+        esc_snippet="[redacted]"
         esc_file="${file//\\/\\\\}"
         esc_file="${esc_file//\"/\\\"}"
         comma=,

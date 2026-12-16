@@ -68,6 +68,7 @@ then open its intent, spec or plan.
 | `woodpecker-scrape` | Scrape Woodpecker /metrics and add a community dashboard (#740) | - | - | [plan](woodpecker-scrape/plan.md) |
 | `pipeline-gate-dora-idempotency` | Gate on success only, pin the deploy host key, make DORA event recording idempotent (#788) | - | - | [plan](pipeline-gate-dora-idempotency/plan.md) |
 | `audit-followups` | Remaining repository-audit findings: OTLP binding, local scripts, dead pre-commit hooks | - | - | [plan](audit-followups/plan.md) |
+| `audit-remediation` | Ponytail audit remediation across deploy workflow, DORA, telemetry, scripts and tests | - | - | [plan](audit-remediation/plan.md) |
 
 ## Decisions
 

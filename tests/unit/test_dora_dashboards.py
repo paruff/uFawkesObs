@@ -72,3 +72,12 @@ class TestDoraDashboards:
         assert "spanmetrics" not in skill_text.lower()
         assert "dora-api" in skill_text
         assert "send-dora-deployment-event.sh" in skill_text
+
+    def test_dora_metrics_dashboard_panel_ids_unique_and_weekly_wording(self):
+        path = DASHBOARDS_DIR / "dora-metrics.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        ids = [panel.get("id") for panel in data["panels"]]
+        assert len(ids) == len(set(ids)), "duplicate panel ids"
+        freq = next(p for p in data["panels"] if p.get("id") == 1)
+        assert "per week" in freq["description"]
+        assert "per 30 days" not in freq["description"]

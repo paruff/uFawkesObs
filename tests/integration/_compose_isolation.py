@@ -124,6 +124,12 @@ def _write_isolated_compose_file(repo_root: pathlib.Path) -> str:
         if isinstance(config_file, str) and config_file.startswith("./"):
             config["file"] = _absolutize(config_file, repo_root)
 
+    # Drop fixed network names so Compose scopes each test project's network
+    # instead of joining the shared observability-lab network.
+    for network in compose_config.get("networks", {}).values():
+        if isinstance(network, dict):
+            network.pop("name", None)
+
     with tempfile.NamedTemporaryFile(
         "w", prefix="testcontainers-isolated-", suffix=".yaml", delete=False
     ) as isolated_file:

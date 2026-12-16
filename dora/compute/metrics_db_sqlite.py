@@ -231,12 +231,18 @@ class MetricsDB:
         Ordered by (deployed_at, id): ``id`` breaks ties (#286).
         """
         rows = await self._deployment_rows(window_days, team)
-        by_source: dict[str, list[tuple[int, str, str]]] = {}
-        for row_id, source, outcome, recorded_at, _metadata in rows:
-            by_source.setdefault(source, []).append((row_id, outcome, recorded_at))
+        by_source_service: dict[tuple[str, str], list[tuple[int, str, str]]] = {}
+        for row_id, source, outcome, recorded_at, metadata in rows:
+            try:
+                service = json.loads(metadata or "{}").get("service") or ""
+            except (TypeError, ValueError):
+                service = ""
+            by_source_service.setdefault((source, service), []).append(
+                (row_id, outcome, recorded_at)
+            )
 
         gaps: dict[str, list[float]] = {}
-        for source, events in by_source.items():
+        for (source, _service), events in by_source_service.items():
             events.sort(key=lambda e: (e[2], e[0]))
             # Recovery runs from the first failure of an outage to the next
             # success, so a rollback after a failed canary does not restart it (AF-03).

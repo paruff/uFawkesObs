@@ -96,7 +96,10 @@ async def process_event(event: dict) -> bool:
 
     except Exception:
         logger.exception("Failed to process event %d", event["id"])
-        await mark_failed(event["id"], max_attempts=MAX_ATTEMPTS)
+        try:
+            await mark_failed(event["id"], max_attempts=MAX_ATTEMPTS)
+        except Exception:
+            logger.exception("Failed to mark event %d as failed", event["id"])
         return False
 
 

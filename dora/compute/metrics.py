@@ -192,11 +192,11 @@ def _merge_team_results(
 
     for row in lt:
         entry = _ensure_team_entry(
-            teams, row["team_id"], proxy=row.get("proxy_used", False)
+            teams, row["team_id"], proxy=row.get("proxy_metrics", False)
         )
         entry["lead_time_p50_hours"] = _to_float_or_none(row["p50"])
         entry["lead_time_p95_hours"] = _to_float_or_none(row["p95"])
-        if row.get("proxy_used"):
+        if row.get("proxy_metrics"):
             entry["proxy_metrics"] = True
 
     for rows, (entry_key, row_key) in zip(

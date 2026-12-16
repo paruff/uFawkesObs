@@ -399,6 +399,20 @@ class TestOTelAIPipeline:
             "attributes/ai should have at least 2 insert actions"
         )
 
+    def test_ai_metrics_are_excluded_from_default_metrics_pipeline(
+        self, otel_config_path
+    ):
+        with open(otel_config_path, "r") as f:
+            config = yaml.safe_load(f)
+
+        assert (
+            "filter/non-ai" in config["service"]["pipelines"]["metrics"]["processors"]
+        )
+        exclude = config["processors"]["filter/non-ai"]["metrics"]["exclude"]
+        include = config["processors"]["filter/ai"]["metrics"]["include"]
+        assert exclude["match_type"] == "regexp"
+        assert exclude["metric_names"] == include["metric_names"]
+
     def test_attributes_ai_processor_environment_and_platform(self, otel_config_path):
         """Test that attributes/ai inserts ai.environment and ai.platform."""
         with open(otel_config_path, "r") as f:
@@ -426,7 +440,11 @@ class TestOTelAIPipeline:
         # metrics pipeline
         assert "metrics" in pipelines, "Original metrics pipeline should still exist"
         assert pipelines["metrics"]["receivers"] == ["otlp"]
-        assert pipelines["metrics"]["processors"] == ["memory_limiter", "batch"]
+        assert pipelines["metrics"]["processors"] == [
+            "memory_limiter",
+            "filter/non-ai",
+            "batch",
+        ]
         assert "prometheus" in pipelines["metrics"]["exporters"]
         assert "debug" in pipelines["metrics"]["exporters"]
 
