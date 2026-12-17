@@ -338,7 +338,7 @@ def _print_table(results: list[dict]):
 
     header = (
         f"{'Team':<30} {'DF/week':<10} {'LT P50h':<10} {'LT P95h':<10} "
-        f"{'FDRT P50h':<10} {'CFR %':<10} {'Rework %':<10} {'Tier':<12}"
+        f"{'FDRT P50h':<10} {'CFR %':<10} {'Rework %':<10}"
     )
     print(header)
     print("-" * len(header))
@@ -374,10 +374,9 @@ def _print_table(results: list[dict]):
             if r.get("rework_rate_pct") is not None
             else "N/A"
         )
-        tier = r.get("dora_tier_deployment_frequency", "N/A")
         print(
             f"{r['team_id']:<30} {df:<10} {lt_p50:<10} {lt_p95:<10} "
-            f"{fdrt:<10} {cfr:<10} {rr:<10} {tier:<12}"
+            f"{fdrt:<10} {cfr:<10} {rr:<10}"
         )
 
 
