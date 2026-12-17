@@ -69,7 +69,7 @@ graphify-out/
 /specification.md
 /design.md
 /tasks.json
-*-report.md
+/*-report.md
 /ci-diagnosis.md
 
 # Lighthouse artifacts

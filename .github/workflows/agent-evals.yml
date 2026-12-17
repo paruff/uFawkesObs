@@ -6,20 +6,10 @@ name: Agent Evals
 # cases.yaml in throwaway worktrees and grades the end state.
 #
 # Not a required check yet. Needs the ANTHROPIC_API_KEY repo secret; skips
-# cleanly without it (including fork PRs, which never receive secrets).
-# Per-case spend is capped by --max-budget-usd.
+# cleanly without it. Scheduled/manual only: pull-request code must never run
+# in the same job as the secret. Per-case spend is capped by --max-budget-usd.
 
 on:
-  pull_request:
-    paths:
-      - ".claude/**"
-      - ".agents/**"
-      - "AGENTS.md"
-      - "CLAUDE.md"
-      - "REVIEW.md"
-      - "docs/MODEL_POLICY.md"
-      - "evals/**"
-      - ".github/workflows/agent-evals.yml"
   schedule:
     - cron: "17 6 * * 1" # weekly: catches model/CLI drift with no repo change
   workflow_dispatch:
@@ -62,6 +52,8 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12.7"
+          cache: pip
+          cache-dependency-path: tests/unit/requirements.lock
 
       - name: Install eval dependencies
         if: steps.key.outputs.present == 'true'
