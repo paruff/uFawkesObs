@@ -3,9 +3,11 @@ Simple Telemetry Generator
 Produces metrics, logs, and traces for testing observability stack
 """
 
+import atexit
 import logging
 import os
 import random
+import signal
 import threading
 import time
 
@@ -71,6 +73,16 @@ handler = LoggingHandler(level=logging.INFO, logger_provider=log_provider)
 logging.basicConfig(level=logging.INFO, handlers=[handler])
 logger = logging.getLogger(__name__)
 
+
+def shutdown_providers() -> None:
+    """Flush buffered telemetry before the process exits."""
+    log_provider.shutdown()
+    meter_provider.shutdown()
+    trace_provider.shutdown()
+
+
+atexit.register(shutdown_providers)
+
 # Flask app
 app = Flask(__name__)
 FlaskInstrumentor().instrument_app(app)
@@ -99,7 +111,8 @@ def generate():
 
         # Generate logs
         logger.info(
-            f"Processing request {operation_id}",
+            "Processing request %s",
+            operation_id,
             extra={"operation.id": operation_id, "status": "started"},
         )
 
@@ -112,7 +125,8 @@ def generate():
         processing_time.record(duration, {"endpoint": "/generate"})
 
         logger.info(
-            f"Request {operation_id} completed",
+            "Request %s completed",
+            operation_id,
             extra={
                 "operation.id": operation_id,
                 "status": "completed",
@@ -148,7 +162,7 @@ def slow_request():
         duration = random.uniform(1.0, 3.0)
 
         span.set_attribute("duration", duration)
-        logger.warning(f"Slow request detected: {duration:.2f}s")
+        logger.warning("Slow request detected: %.2fs", duration)
 
         time.sleep(duration)
 
@@ -182,8 +196,15 @@ def _self_traffic_loop() -> None:
         time.sleep(random.uniform(1.0, 3.0))
 
 
+def _handle_sigterm(_signum, _frame) -> None:
+    # Docker stops the container with SIGTERM; SystemExit runs atexit so the
+    # buffered telemetry is flushed instead of lost.
+    raise SystemExit(0)
+
+
 if __name__ == "__main__":
-    logger.info(f"{SERVICE_NAME} starting up")
+    signal.signal(signal.SIGTERM, _handle_sigterm)
+    logger.info("%s starting up", SERVICE_NAME)
     threading.Thread(target=_self_traffic_loop, daemon=True).start()
     # nosemgrep -- runs in a container, where it must listen on all interfaces
     app.run(host="0.0.0.0", port=5000, debug=False)

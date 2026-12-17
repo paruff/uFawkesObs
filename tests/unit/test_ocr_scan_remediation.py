@@ -71,3 +71,11 @@ def test_issue_template_uses_githubs_blank_issues_key():
 def test_grafana_ini_has_no_dead_home_dashboard_path():
     ini = (ROOT / "config" / "grafana" / "grafana.ini").read_text(encoding="utf-8")
     assert "default_home_dashboard_path" not in ini
+
+
+def test_telemetry_generator_flushes_providers_on_exit():
+    app = (ROOT / "apps" / "telemetry-generator" / "app.py").read_text(encoding="utf-8")
+    assert "atexit.register(shutdown_providers)" in app
+    assert "signal.signal(signal.SIGTERM" in app
+    for provider in ("trace_provider", "meter_provider", "log_provider"):
+        assert f"{provider}.shutdown()" in app
