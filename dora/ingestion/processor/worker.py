@@ -12,7 +12,7 @@ Can be run as a standalone process or as a background task.
 import asyncio
 import logging
 import os
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from ingestion.api.queue import (
     close_pool,
@@ -108,7 +108,7 @@ async def process_event(event: dict) -> bool:
 
 async def run_worker_loop(
     poll_interval: float = DEFAULT_POLL_INTERVAL,
-    on_event: Callable | None = None,
+    on_event: Callable[[dict, bool], Awaitable[None]] | None = None,
     shutdown_event: asyncio.Event | None = None,
 ):
     """Run the worker dequeue loop.
@@ -140,7 +140,10 @@ async def run_worker_loop(
         success = await process_event(event)
 
         if on_event:
-            await on_event(event, success)
+            try:
+                await on_event(event, success)
+            except Exception:
+                logger.exception("on_event callback failed for event %d", event["id"])
 
 
 # ── CLI entrypoint ─────────────────────────────────────────────────────────────
