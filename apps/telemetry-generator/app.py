@@ -76,9 +76,11 @@ logger = logging.getLogger(__name__)
 
 def shutdown_providers() -> None:
     """Flush buffered telemetry before the process exits."""
-    log_provider.shutdown()
-    meter_provider.shutdown()
-    trace_provider.shutdown()
+    for provider in (log_provider, meter_provider, trace_provider):
+        try:
+            provider.shutdown()
+        except Exception:
+            logger.exception("failed to shut down %s", type(provider).__name__)
 
 
 atexit.register(shutdown_providers)

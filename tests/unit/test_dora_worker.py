@@ -364,12 +364,13 @@ class TestWorkerLoop:
     async def test_callback_failure_does_not_kill_the_loop(self, deployment_event):
         """A raising on_event callback is logged and the loop keeps running."""
         callback = AsyncMock(side_effect=RuntimeError("callback boom"))
+        event_without_id = {k: v for k, v in deployment_event.items() if k != "id"}
 
         with (
             patch(
                 "dora.ingestion.processor.worker.dequeue_next",
                 new_callable=AsyncMock,
-                side_effect=[deployment_event, None],
+                side_effect=[event_without_id, None],
             ),
             patch(
                 "dora.ingestion.processor.worker.process_event",
@@ -392,7 +393,7 @@ class TestWorkerLoop:
                 ),
                 _schedule_shutdown(),
             )
-            callback.assert_awaited_once_with(deployment_event, True)
+            callback.assert_awaited_once_with(event_without_id, True)
             assert any("on_event" in str(call) for call in log_exc.call_args_list)
 
 

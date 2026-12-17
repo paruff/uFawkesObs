@@ -23,9 +23,9 @@ import urllib.request
 from datetime import UTC, datetime, timedelta
 
 FIELDS = "number,title,url,mergedAt,mergeCommit,additions,deletions,commits"
-# GitHub search returns at most 1000 results; hitting the cap per day aborts
-# rather than posting truncated DORA history.
-DAY_FETCH_LIMIT = 1000
+# `commits` in FIELDS multiplies GraphQL node cost per PR: 40 works, 50+ trips
+# GitHub's 500k-node ceiling. Hitting this cap aborts rather than truncating.
+DAY_FETCH_LIMIT = 40
 
 
 def _ts(value: str) -> datetime:

@@ -78,6 +78,9 @@ graphify-out/
 # Backup files
 *.bak
 
+# Generated CI/chaos acceptance reports
+/reports/
+
 # Serena MCP local cache/config
 .serena/
 

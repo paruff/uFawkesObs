@@ -61,7 +61,9 @@ Live verification against the running Docker stack (2026-12-17):
 
 - Unit tests: `scripts/backfill_dora_from_github.py` URL join and >40-PR day
   pagination/abort; `worker.py` callback failure path; any script touched via
-  `tests/unit/test_local_scripts.py`.
+  `tests/unit/test_local_scripts.py`; plus a live dry-run
+  `uv run --no-project --python 3.12 python scripts/backfill_dora_from_github.py --days 3 paruff/uFawkesObs`
+  so the real `gh` query proves the page size fits GraphQL node cost.
 - `pre-commit run --files ...`, `shellcheck`, `actionlint`, Ruff/mypy.
 - Live Docker stack after changes: `make up`, `./scripts/wait-healthy.sh`,
   `make lint-config`, `make smoke-telemetry`, `curl /health` on `dora-api`,

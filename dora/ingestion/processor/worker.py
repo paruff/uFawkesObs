@@ -143,7 +143,9 @@ async def run_worker_loop(
             try:
                 await on_event(event, success)
             except Exception:
-                logger.exception("on_event callback failed for event %d", event["id"])
+                logger.exception(
+                    "on_event callback failed for event %s", event.get("id")
+                )
 
 
 # ── CLI entrypoint ─────────────────────────────────────────────────────────────

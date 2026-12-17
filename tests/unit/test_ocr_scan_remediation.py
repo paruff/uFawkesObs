@@ -73,9 +73,17 @@ def test_grafana_ini_has_no_dead_home_dashboard_path():
     assert "default_home_dashboard_path" not in ini
 
 
-def test_telemetry_generator_flushes_providers_on_exit():
+def test_telemetry_generator_wires_provider_shutdowns_on_sigterm():
     app = (ROOT / "apps" / "telemetry-generator" / "app.py").read_text(encoding="utf-8")
     assert "atexit.register(shutdown_providers)" in app
     assert "signal.signal(signal.SIGTERM" in app
-    for provider in ("trace_provider", "meter_provider", "log_provider"):
-        assert f"{provider}.shutdown()" in app
+    assert "for provider in (log_provider, meter_provider, trace_provider):" in app
+    assert "provider.shutdown()" in app
+
+
+def test_generated_reports_stay_gitignored():
+    result = subprocess.run(
+        ["git", "check-ignore", "-q", "--no-index", "reports/chaos-report.md"],
+        cwd=ROOT,
+    )
+    assert result.returncode == 0, "generated root reports/ artifacts must stay ignored"

@@ -88,7 +88,27 @@ def test_events_are_ordered_oldest_first():
     )
 
 
-def test_fetch_prs_pages_past_forty_prs_in_a_day(monkeypatch):
+def test_fetch_prs_uses_a_graphql_safe_page_size(monkeypatch):
+    limits = []
+
+    def fake_run(cmd, **kwargs):
+        limits.append(int(cmd[cmd.index("--limit") + 1]))
+
+        class Result:
+            returncode = 0
+            stdout = "[]"
+            stderr = ""
+
+        return Result()
+
+    monkeypatch.setattr(backfill.subprocess, "run", fake_run)
+    backfill.fetch_prs("paruff/x", NOW, 0)
+    # `commits` in --json multiplies GraphQL node cost per PR; 40 works, 50+ fails.
+    assert limits == [backfill.DAY_FETCH_LIMIT]
+    assert backfill.DAY_FETCH_LIMIT <= 40
+
+
+def test_fetch_prs_aborts_instead_of_truncating_a_busy_day(monkeypatch):
     busy = [pr(n, f"feat: {n}", "2026-10-17T10:00:00Z") for n in range(1, 42)]
 
     def fake_run(cmd, **kwargs):
@@ -104,8 +124,8 @@ def test_fetch_prs_pages_past_forty_prs_in_a_day(monkeypatch):
         return Result()
 
     monkeypatch.setattr(backfill.subprocess, "run", fake_run)
-    fetched = backfill.fetch_prs("paruff/x", NOW, 0)
-    assert len(fetched) == 41
+    with pytest.raises(SystemExit, match="cap"):
+        backfill.fetch_prs("paruff/x", NOW, 0)
 
 
 def test_fetch_prs_aborts_when_a_day_hits_the_cap(monkeypatch):
