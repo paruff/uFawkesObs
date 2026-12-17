@@ -23,6 +23,9 @@ import urllib.request
 from datetime import UTC, datetime, timedelta
 
 FIELDS = "number,title,url,mergedAt,mergeCommit,additions,deletions,commits"
+# `commits` in FIELDS multiplies GraphQL node cost per PR: 40 works, 50+ trips
+# GitHub's 500k-node ceiling. Hitting this cap aborts rather than truncating.
+DAY_FETCH_LIMIT = 40
 
 
 def _ts(value: str) -> datetime:
@@ -98,7 +101,7 @@ def fetch_prs(repo: str, now: datetime, days: int) -> list[dict]:
                 "--state",
                 "merged",
                 "--limit",
-                "40",
+                str(DAY_FETCH_LIMIT),
                 "--search",
                 f"merged:{day}",
                 "--json",
@@ -111,10 +114,10 @@ def fetch_prs(repo: str, now: datetime, days: int) -> list[dict]:
         if res.returncode:
             raise SystemExit(f"gh failed for {repo}: {res.stderr.strip()}")
         batch = json.loads(res.stdout)
-        if len(batch) == 40:
-            print(
-                f"warning: {repo} {day} hit the 40-PR cap; some PRs missed",
-                file=sys.stderr,
+        if len(batch) >= DAY_FETCH_LIMIT:
+            raise SystemExit(
+                f"{repo} {day} hit the {DAY_FETCH_LIMIT}-PR cap; refusing to "
+                "continue with truncated history"
             )
         for p in batch:
             seen[p["number"]] = p
@@ -126,7 +129,7 @@ def post(url: str, events: list[dict]) -> None:
     if key := os.environ.get("DORA_API_KEY"):
         headers["Authorization"] = f"Bearer {key}"
     req = urllib.request.Request(
-        f"{url}/event/batch", json.dumps(events).encode(), headers
+        f"{url.rstrip('/')}/event/batch", json.dumps(events).encode(), headers
     )
     with urllib.request.urlopen(req, timeout=30) as resp:
         print(f"posted {len(events)} events: HTTP {resp.status}", file=sys.stderr)

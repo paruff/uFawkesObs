@@ -360,6 +360,42 @@ class TestWorkerLoop:
             )
             callback.assert_awaited_once_with(deployment_event, True)
 
+    @pytest.mark.asyncio
+    async def test_callback_failure_does_not_kill_the_loop(self, deployment_event):
+        """A raising on_event callback is logged and the loop keeps running."""
+        callback = AsyncMock(side_effect=RuntimeError("callback boom"))
+        event_without_id = {k: v for k, v in deployment_event.items() if k != "id"}
+
+        with (
+            patch(
+                "dora.ingestion.processor.worker.dequeue_next",
+                new_callable=AsyncMock,
+                side_effect=[event_without_id, None],
+            ),
+            patch(
+                "dora.ingestion.processor.worker.process_event",
+                new_callable=AsyncMock,
+                return_value=True,
+            ),
+            patch("dora.ingestion.processor.worker.logger.exception") as log_exc,
+        ):
+            shutdown = asyncio.Event()
+
+            async def _schedule_shutdown():
+                await asyncio.sleep(0.2)
+                shutdown.set()
+
+            await asyncio.gather(
+                run_worker_loop(
+                    poll_interval=0.05,
+                    on_event=callback,
+                    shutdown_event=shutdown,
+                ),
+                _schedule_shutdown(),
+            )
+            callback.assert_awaited_once_with(event_without_id, True)
+            assert any("on_event" in str(call) for call in log_exc.call_args_list)
+
 
 # ── Tests: SKIP LOCKED semantics ───────────────────────────────────────────────
 

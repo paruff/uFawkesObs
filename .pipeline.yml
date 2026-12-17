@@ -269,7 +269,7 @@ stages:
       tempo: true
       grafana: true
     supply-chain:
-      :latest-check: true
+      latest-check: true
       sbom: true
       signing: true
       slsa: true

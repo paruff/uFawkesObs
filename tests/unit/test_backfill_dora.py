@@ -86,3 +86,85 @@ def test_events_are_ordered_oldest_first():
     assert [d["deployed_at"] for d in deploys] == sorted(
         d["deployed_at"] for d in deploys
     )
+
+
+def test_fetch_prs_uses_a_graphql_safe_page_size(monkeypatch):
+    limits = []
+
+    def fake_run(cmd, **kwargs):
+        limits.append(int(cmd[cmd.index("--limit") + 1]))
+
+        class Result:
+            returncode = 0
+            stdout = "[]"
+            stderr = ""
+
+        return Result()
+
+    monkeypatch.setattr(backfill.subprocess, "run", fake_run)
+    backfill.fetch_prs("paruff/x", NOW, 0)
+    # `commits` in --json multiplies GraphQL node cost per PR; 40 works, 50+ fails.
+    assert limits == [backfill.DAY_FETCH_LIMIT]
+    assert backfill.DAY_FETCH_LIMIT <= 40
+
+
+def test_fetch_prs_aborts_instead_of_truncating_a_busy_day(monkeypatch):
+    busy = [pr(n, f"feat: {n}", "2026-10-17T10:00:00Z") for n in range(1, 42)]
+
+    def fake_run(cmd, **kwargs):
+        limit = int(cmd[cmd.index("--limit") + 1])
+        day = cmd[cmd.index("--search") + 1].split(":", 1)[1]
+        returned = busy[:limit] if day == "2026-10-17" else []
+
+        class Result:
+            returncode = 0
+            stdout = json.dumps(returned)
+            stderr = ""
+
+        return Result()
+
+    monkeypatch.setattr(backfill.subprocess, "run", fake_run)
+    with pytest.raises(SystemExit, match="cap"):
+        backfill.fetch_prs("paruff/x", NOW, 0)
+
+
+def test_fetch_prs_aborts_when_a_day_hits_the_cap(monkeypatch):
+    monkeypatch.setattr(backfill, "DAY_FETCH_LIMIT", 3)
+    capped = [pr(n, f"feat: {n}", "2026-10-17T10:00:00Z") for n in range(1, 4)]
+
+    def fake_run(cmd, **kwargs):
+        class Result:
+            returncode = 0
+            stdout = json.dumps(capped)
+            stderr = ""
+
+        return Result()
+
+    monkeypatch.setattr(backfill.subprocess, "run", fake_run)
+    with pytest.raises(SystemExit, match="cap"):
+        backfill.fetch_prs("paruff/x", NOW, 0)
+
+
+def test_post_strips_trailing_slash_from_the_base_url(monkeypatch):
+    urls: list[str] = []
+
+    class Response:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(req, timeout):
+        urls.append(req.full_url)
+        return Response()
+
+    monkeypatch.setattr(backfill.urllib.request, "urlopen", fake_urlopen)
+    backfill.post("http://localhost:8088/", [])
+    backfill.post("http://localhost:8088", [])
+    assert urls == [
+        "http://localhost:8088/event/batch",
+        "http://localhost:8088/event/batch",
+    ]

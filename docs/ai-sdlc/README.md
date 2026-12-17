@@ -69,6 +69,7 @@ then open its intent, spec or plan.
 | `pipeline-gate-dora-idempotency` | Gate on success only, pin the deploy host key, make DORA event recording idempotent (#788) | - | - | [plan](pipeline-gate-dora-idempotency/plan.md) |
 | `audit-followups` | Remaining repository-audit findings: OTLP binding, local scripts, dead pre-commit hooks | - | - | [plan](audit-followups/plan.md) |
 | `audit-remediation` | Ponytail audit remediation across deploy workflow, DORA, telemetry, scripts and tests | - | - | [plan](audit-remediation/plan.md) |
+| `ocr-scan-remediation` | Triage and fix plan for the 2026-12-17 local OCR scan findings | - | - | [plan](ocr-scan-remediation/plan.md) |
 
 ## Decisions
 

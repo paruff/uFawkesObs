@@ -406,7 +406,25 @@ class TestPrintTable:
         captured = capsys.readouterr()
         assert "test-team" in captured.out
         assert "7.50" in captured.out  # formatted df
-        assert "elite" in captured.out
+
+    def test_print_table_does_not_claim_a_single_tier(self, capsys):
+        """The table used to print only the deployment-frequency tier."""
+        results = [
+            {
+                "team_id": "test-team",
+                "deployment_frequency": 7.5,
+                "dora_tier_deployment_frequency": "elite",
+                "dora_tier_lead_time": "high",
+                "dora_tier_fdrt": "medium",
+                "dora_tier_cfr": "low",
+                "dora_tier_rework_rate": "unknown",
+            }
+        ]
+        _print_table(results)
+        out = capsys.readouterr().out.lower()
+        assert "tier" not in out
+        for tier in ("elite", "high", "medium", "low", "unknown"):
+            assert tier not in out
 
     def test_print_table_with_null_values(self, capsys):
         """Lines 640-668: null values show as 'N/A'."""
