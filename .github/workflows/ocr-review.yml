@@ -1,0 +1,74 @@
+name: OCR PR Review
+
+# Advisory OpenCodeReview pass on PR diffs. Findings are posted as PR comments
+# (sticky summary + inline comments) and raw JSON/stderr is uploaded as an
+# artifact. This workflow is intentionally NOT a required status check; it does
+# not block merge. Requires the NVIDIA_API_KEY repository secret. Fork PRs do
+# not receive secrets, so the job skips cleanly there.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ocr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ocr-review:
+    name: OCR Review (advisory)
+    runs-on: ubuntu-24.04
+    if: github.event.pull_request.draft == false
+    timeout-minutes: 60
+    steps:
+      - name: job-start
+        run: |
+          echo "job-start:$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "sha:${{ github.sha }}"
+          echo "workflow:${{ github.workflow }}"
+          echo "job:${{ github.job }}"
+
+      - name: Check for NVIDIA API key
+        id: key
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          if [ -z "$NVIDIA_API_KEY" ]; then
+            echo "::notice::NVIDIA_API_KEY not set (fork PR or missing secret) — skipping OCR review."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run OpenCodeReview
+        if: steps.key.outputs.present == 'true'
+        # Advisory: provider errors stay visible in the log/artifact but don't
+        # paint the check red.
+        continue-on-error: true
+        uses: alibaba/open-code-review@9cb5ae13aa2a842e0f03e5638e5ac2f00df56931 # v1.14.14
+        with:
+          llm_url: https://integrate.api.nvidia.com/v1
+          llm_auth_token: ${{ secrets.NVIDIA_API_KEY }}
+          llm_model: moonshotai/kimi-k3.1-pro
+          llm_use_anthropic: 'false'
+          llm_protocol: openai
+          llm_extra_body: '{}'
+          ocr_version: '1.14.14'
+          review_task_timeout: '30'
+          llm_timeout: '300'
+          effort: medium
+          max_tokens_budget: '2000000'
+          sticky_summary: 'true'
+          incremental: 'true'
+          incremental_overlap_mode: 'inclusive_iou'
+          incremental_overlap_threshold: '0.5'
+          upload_artifacts: 'true'
+
+      - name: job-finish
+        if: always()
+        run: echo "job-finish:$(date -u +%Y-%m-%dT%H:%M:%SZ)"
