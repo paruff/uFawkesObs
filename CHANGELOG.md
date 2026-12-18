@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0](https://github.com/paruff/uFawkesObs/compare/v1.1.0...v1.2.0) (2026-12-18)
+
+
+### Added
+
+* compose.nas.yaml for deploying on the home-lab NAS with Arcane ([#786](https://github.com/paruff/uFawkesObs/issues/786)) ([9d54d2a](https://github.com/paruff/uFawkesObs/commit/9d54d2af00d959839037d2f60b1c5b43e01f5520))
+
+
+### Fixed
+
+* **ci:** check Python format with ruff in the pre-merge lint ([#785](https://github.com/paruff/uFawkesObs/issues/785)) ([bbeeb37](https://github.com/paruff/uFawkesObs/commit/bbeeb37b77f9243d0adba888a7d5b4b55ac745d3))
+* **ci:** pin the lint reusable past the JS-only crash ([#347](https://github.com/paruff/uFawkesObs/issues/347)) ([#787](https://github.com/paruff/uFawkesObs/issues/787)) ([d67e73b](https://github.com/paruff/uFawkesObs/commit/d67e73b0de63b67884bad20750cf5351f2d54ca4))
+* fail the pipeline gate on non-success, pin the deploy host key, and make DORA ingest idempotent ([#788](https://github.com/paruff/uFawkesObs/issues/788)) ([85f4def](https://github.com/paruff/uFawkesObs/commit/85f4defa06b015269ee31ba2350a3a27e6e54f24))
+* remediate OCR scan findings ([#807](https://github.com/paruff/uFawkesObs/issues/807)) ([9de96de](https://github.com/paruff/uFawkesObs/commit/9de96deb0dcb01b3f87e5e67c68d77f43f3cab10))
+* remediate ponytail audit findings ([#805](https://github.com/paruff/uFawkesObs/issues/805)) ([76c24cc](https://github.com/paruff/uFawkesObs/commit/76c24cc924dd47ee3b3d55ba337f533e5d69d77d))
+* resolve the remaining repository-audit findings ([#804](https://github.com/paruff/uFawkesObs/issues/804)) ([7071b9d](https://github.com/paruff/uFawkesObs/commit/7071b9d5124fe2cf64951f54b4d0ad0f7162a407))
+
+
+### Chores
+
+* **ci:** bump uFawkesPipe hooks to v3.1.0 ([#763](https://github.com/paruff/uFawkesObs/issues/763)) ([2c7ff3c](https://github.com/paruff/uFawkesObs/commit/2c7ff3c7fa1f09b451f257e99aee67a13d783e4d))
+* **ci:** bump uFawkesPipe reusables to v3.1.0 ([#761](https://github.com/paruff/uFawkesObs/issues/761)) ([ac55bc8](https://github.com/paruff/uFawkesObs/commit/ac55bc8a4e22e2bb0b402e4a051cd2a63699e8d9))
+* **opencode:** update the shift-left plugin to Pipe v3.1.0 ([#764](https://github.com/paruff/uFawkesObs/issues/764)) ([45829e5](https://github.com/paruff/uFawkesObs/commit/45829e53870c60d3a54f6b6bfca33d695080e4da))
+
 ## [1.1.0](https://github.com/paruff/uFawkesObs/compare/v1.0.1...v1.1.0) (2026-11-22)
 
 
